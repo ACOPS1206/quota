@@ -93,6 +93,7 @@ func TestCaptureColors(t *testing.T) {
 
 }
 func TestNative(t *testing.T) {
+	t.Setenv("PATH", t.TempDir())
 	t.Setenv("QUOTA_HOME", t.TempDir())
 	a, e := parseClaude([]byte(`{"rate_limits":{"five_hour":{"used_percentage":25},"seven_day":{"used_percentage":0}}}`))
 	if e != nil || len(a.Buckets) != 2 {
@@ -116,9 +117,10 @@ func TestNative(t *testing.T) {
 }
 
 func TestClaudeMissingWindows(t *testing.T) {
+	t.Setenv("PATH", t.TempDir())
 	t.Setenv("QUOTA_HOME", t.TempDir())
 	for _, tc := range []struct {
-		input string
+		input      string
 		five, week *float64
 	}{
 		{`{"rate_limits":{"seven_day":{"used_percentage":11}}}`, nil, pct(11)},
@@ -146,15 +148,4 @@ func TestClaudeMissingWindows(t *testing.T) {
 			}
 		}
 	}
-}
-
-func TestClaudePartialCacheRecovery(t *testing.T) {
-	t.Setenv("QUOTA_HOME",t.TempDir())
-	now:=time.Now().Unix()
-	a:=Sample{Provider:"claude",Source:"statusline",At:now-60,Buckets:[]Bucket{{ID:"five_hour",Label:"five_hour",Remaining:pct(93),Reset:now+1800,NativeWindow:300}}}
-	if e:=store(a);e!=nil{t.Fatal(e)}
-	b:=Sample{Provider:"claude",Source:"statusline",At:now,Buckets:[]Bucket{{ID:"seven_day",Label:"seven_day",Remaining:pct(87),Reset:now+86400,NativeWindow:10080}}}
-	if e:=store(b);e!=nil{t.Fatal(e)}
-	p,e:=nativeFetch(context.Background(),"claude")
-	if e!=nil||p.State!="STALE"||p.Windows[0].Used==nil||*p.Windows[0].Used!=7{t.Fatal(p,e)}
 }

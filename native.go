@@ -77,6 +77,95 @@ func parseClaude(b []byte) (Sample, error) {
 	return sample("claude", "statusline", bs)
 }
 
+// /usage has an independent subscription lookup; statusLine only exposes windows
+// observed in response headers and can omit a window that /usage knows about.
+// Read the structured twin, never scrape localized display text or read credentials.
+func parseClaudeUsage(r io.Reader) (Sample, error) {
+	sc := bufio.NewScanner(io.LimitReader(r, 4*1024*1024))
+	sc.Buffer(make([]byte, 4096), 4*1024*1024)
+	var bs []Bucket
+	var success bool
+	for sc.Scan() {
+		var d struct {
+			Type    string `json:"type"`
+			Subtype string `json:"subtype"`
+			Command string `json:"local_command"`
+			IsError bool   `json:"is_error"`
+			Report  *struct {
+				Limits *struct {
+					Rows []struct {
+						Kind    string   `json:"kind"`
+						Percent *float64 `json:"percent"`
+						Reset   string   `json:"resets_at"`
+					} `json:"limits"`
+				} `json:"rate_limits"`
+			} `json:"usage_report"`
+		}
+		if json.Unmarshal(sc.Bytes(), &d) != nil {
+			return Sample{}, errors.New("invalid Claude usage stream")
+		}
+		if d.Type == "result" {
+			success = d.Subtype == "success" && d.Command == "usage" && !d.IsError
+		}
+		if d.Type != "assistant" || d.Report == nil || d.Report.Limits == nil {
+			continue
+		}
+		bs = nil
+		for _, row := range d.Report.Limits.Rows {
+			var id string
+			var minutes int64
+			switch row.Kind {
+			case "session":
+				id, minutes = "five_hour", 300
+			case "weekly_all":
+				id, minutes = "seven_day", 10080
+			default:
+				continue // Never mistake model-scoped limits for account totals.
+			}
+			v := used(row.Percent)
+			if v == nil {
+				continue
+			}
+			var reset int64
+			if row.Reset != "" {
+				t, err := time.Parse(time.RFC3339Nano, row.Reset)
+				if err != nil {
+					return Sample{}, errors.New("invalid Claude usage reset")
+				}
+				reset = t.Unix()
+			}
+			bs = append(bs, Bucket{ID: id, Label: id, Remaining: v, Reset: reset, NativeWindow: minutes})
+		}
+	}
+	if sc.Err() != nil || !success {
+		return Sample{}, errors.New("Claude usage report unavailable")
+	}
+	return sample("claude", "cli /usage", bs)
+}
+
+func claudeUsage(ctx context.Context) (Sample, error) {
+	ctx, cancel := context.WithTimeout(ctx, 15*time.Second)
+	defer cancel()
+	cmd := providerCommand(ctx, "claude", "-p", "/usage", "--output-format", "stream-json", "--verbose", "--no-session-persistence", "--tools", "", "--strict-mcp-config", "--setting-sources", "")
+	cmd.Stderr = io.Discard
+	out, err := cmd.StdoutPipe()
+	if err != nil {
+		return Sample{}, errors.New("Claude usage command unavailable")
+	}
+	if err = cmd.Start(); err != nil {
+		return Sample{}, errors.New("Claude usage command unavailable")
+	}
+	s, parseErr := parseClaudeUsage(out)
+	if parseErr != nil {
+		cancel()
+	}
+	err = cmd.Wait()
+	if parseErr != nil || err != nil {
+		return Sample{}, errors.New("Claude /usage collection failed; update CLI and check login")
+	}
+	return s, nil
+}
+
 type NativeWindow struct {
 	Used    *float64 `json:"usedPercent"`
 	Minutes int64    `json:"windowDurationMins"`
@@ -330,15 +419,22 @@ func store(s Sample) error {
 func nativeFetch(ctx context.Context, id string) (Provider, error) {
 	var s Sample
 	var e error
-	var cached []Sample
+	var cached bool
 	switch id {
 	case "claude":
-		h := history("claude")
-		if len(h) == 0 {
-			return Provider{}, errors.New("Claude statusLine: waiting for first observation")
+		s, e = claudeUsage(ctx)
+		if e == nil {
+			// A persistence failure must not discard a successful live observation.
+			_ = store(s)
+		} else {
+			h := history("claude")
+			if len(h) == 0 {
+				return Provider{}, e
+			}
+			s = h[len(h)-1]
+			cached = true
+			e = nil
 		}
-		s = h[len(h)-1]
-		cached=h
 	case "codex":
 		s, e = codex(ctx)
 	case "antigravity":
@@ -350,8 +446,12 @@ func nativeFetch(ctx context.Context, id string) (Provider, error) {
 		return Provider{}, e
 	}
 	p := Provider{State: "OK", Measured: time.Unix(s.At, 0)}
-	if id == "claude" {
+	if cached {
 		p.State = "CACHED"
+		p.Error = "Claude /usage unavailable; showing last observation"
+		if observationStale("claude", p.Measured, 0, time.Now()) {
+			p.State = "STALE"
+		}
 	}
 	for _, b := range s.Buckets {
 		if b.Remaining == nil {
@@ -403,32 +503,6 @@ func nativeFetch(ctx context.Context, id string) (Provider, error) {
 				windows[1] = w
 			default:
 				windows = append(windows, w)
-			}
-		}
-		// A partial hook update can omit either period. Restore only the latest
-		// actual observation for that period when its known reset is still future.
-		// STALE prevents assigning the new sample timestamp to recovered values.
-		now:=time.Now()
-		for i, bucketID:=range []string{"five_hour","seven_day"} {
-			if windows[i].Used!=nil {
-				if !windows[i].Reset.IsZero()&&!windows[i].Reset.After(now) {
-					windows[i].Used=nil
-					p.State="STALE"
-				}
-				continue
-			}
-			found:=false
-			for j:=len(cached)-2;j>=0&&!found;j-- {
-				for _,b:=range cached[j].Buckets {
-					if b.ID!=bucketID {continue}
-					found=true
-					if b.Remaining!=nil && b.Reset>now.Unix() && cached[j].At<=now.Unix() {
-						windows[i].Used=pct(100-*b.Remaining)
-						windows[i].Reset=time.Unix(b.Reset,0)
-						p.State="STALE"
-					}
-					break
-				}
 			}
 		}
 		p.Windows = windows

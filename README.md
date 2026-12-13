@@ -10,10 +10,20 @@ go build -o quota_ .
 ```
 
 ## Data sources
-- Claude Code statusLine (`rate_limits`): configure the existing settings.json by merging
+- Claude Code: collects the structured `usage_report` from
+  `claude -p /usage --output-format stream-json --verbose`, without a model request.
+  Requires a CLI version that emits that report (verified with 2.1.332).
+  CLI authentication stays inside Claude Code; quota never reads credentials or parses
+  localized usage text. CLI stderr and raw output are not logged or cached.
+  The statusLine (`rate_limits`) remains an optional fallback: merge
   `{"statusLine":{"type":"command","command":"/absolute/path/to/quota_ claude-hook"}}`.
   If an existing status line is present, preserve it with a wrapper that tees the input.
-  The hook stores only normalized quota data, not original stdin. Requires a Claude response.
+  The hook stores only normalized quota data, not original stdin. Windows can be
+  independently absent; expired windows are dropped by Claude Code. A partial hook
+  snapshot does not imply that `/usage` has no data for the missing window.
+  On lookup failure, the last observation is marked CACHED (with a diagnostic),
+  or STALE after 15 minutes or a reported reset. Its timestamp is never refreshed.
+  See the official [statusLine data and update behavior](https://code.claude.com/docs/en/statusline#available-data).
 - Codex: `codex app-server`, `account/rateLimits/read`.
 - Antigravity: `agy usage --json` (v1.5.22+).
 The official CLIs may contact vendor servers. This is not an offline real-time quota monitor.
@@ -155,9 +165,7 @@ frame update from the next server collection. The [r] command updates the frame;
 collection uses its own interval (default 60 seconds). Claude's five_hour and
 seven_day slots remain visible after a first valid observation even when one is
 absent; missing values are shown as -- (null in the API), never estimated.
-Claude Code only supplies new rate-limit observations through statusLine.
-For a partial hook update, a previous observation with a known future reset may
-be shown as STALE; expired values are hidden. No synthetic history is created.
+Claude Code is queried through `/usage` at each collection; statusLine supplies a fallback.
 
 For consistent Nerd Font glyphs on mobile, supply a licensed local WOFF2:
 

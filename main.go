@@ -207,7 +207,7 @@ func (m *Monitor) loop(ctx context.Context) {
 					p = old
 				} else {
 					if !m.demo {
-						if time.Since(p.Measured) > 2*m.interval {
+						if observationStale(ids[i], p.Measured, m.interval, time.Now()) {
 							p.State = "STALE"
 						}
 					}
@@ -246,6 +246,16 @@ func (m *Monitor) loop(ctx context.Context) {
 		case <-timer.C:
 		}
 	}
+}
+
+// Claude's statusLine fallback is event-driven, not tied to our polling rate.
+// Keep its original timestamp and still expire cached observations after 15m.
+func observationStale(id string, measured time.Time, interval time.Duration, now time.Time) bool {
+	maxAge := 2 * interval
+	if id == "claude" {
+		maxAge = 15 * time.Minute
+	}
+	return now.Sub(measured) > maxAge
 }
 
 func clip(s string, n int) string {

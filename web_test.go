@@ -2,6 +2,7 @@ package main
 
 import (
 	"encoding/json"
+	"net"
 	"net/http"
 	"net/http/httptest"
 	"os"
@@ -36,7 +37,7 @@ func TestWebFrameResponsive(t *testing.T) {
 func TestWebAPI(t *testing.T) {
 	m := &Monitor{s: Snapshot{H: History{}}}
 	seedDemo(&m.s)
-	h := webHandler(m, true, "test-password-123456", "")
+	h := webHandler(m, true, "test-password-123456", "", nil)
 	for _, path := range []string{"/", "/v1/quota", "/v1/providers", "/v1/history", "/v1/frame?cols=42&rows=40", "/v1/health"} {
 		r := httptest.NewRequest("GET", path, nil)
 		w := httptest.NewRecorder()
@@ -61,7 +62,7 @@ func TestWebAPI(t *testing.T) {
 	if w.Code != http.StatusMethodNotAllowed {
 		t.Fatal(w.Code)
 	}
-	h = webHandler(m, true, "", "")
+	h = webHandler(m, true, "", "", nil)
 	r = httptest.NewRequest("GET", "http://bad.example/v1/quota", nil)
 	w = httptest.NewRecorder()
 	h.ServeHTTP(w, r)
@@ -90,4 +91,71 @@ func TestWebUnsafeBind(t *testing.T) {
 		t.Fatal("unsafe bind accepted")
 	}
 	_ = os.Getenv("QUOTA_WEB_TOKEN")
+}
+
+func TestWebAccessConfig(t *testing.T) {
+	for _, tc := range []struct {
+		host, token             string
+		noAuth, wantOK, wantLAN bool
+	}{
+		{"127.0.0.1", "", false, true, false},
+		{"localhost", "", false, true, false},
+		{"192.168.219.101", "", false, false, false},
+		{"192.168.219.101", "0123456789abcdef", false, true, false},
+		{"0.0.0.0", "0123456789abcdef", false, true, false},
+		{"192.168.219.101", "", true, true, true},
+		{"10.66.66.100", "", true, true, true},
+		{"172.16.0.2", "", true, true, true},
+		{"192.168.219.101", "0123456789abcdef", true, false, false},
+		{"0.0.0.0", "", true, false, false},
+		{"", "", true, false, false},
+		{"8.8.8.8", "", true, false, false},
+		{"100.64.0.2", "", true, false, false},
+		{"169.254.1.2", "", true, false, false},
+		{"127.0.0.1", "", true, false, false},
+		{"::", "", true, false, false},
+		{"fd00::1", "", true, false, false},
+		{"lan.example", "", true, false, false},
+	} {
+		_, ip, err := validateWebAccess(tc.host, tc.token, tc.noAuth)
+		if (err == nil) != tc.wantOK || (ip != nil) != tc.wantLAN {
+			t.Errorf("host=%q no-auth=%v: ip=%v err=%v", tc.host, tc.noAuth, ip, err)
+		}
+	}
+}
+
+func TestWebNoAuthLAN(t *testing.T) {
+	m := &Monitor{s: Snapshot{H: History{}}}
+	seedDemo(&m.s)
+	h := webHandler(m, true, "", "", net.ParseIP("192.168.219.101"))
+	for _, path := range []string{"/", "/v1/quota", "/v1/providers", "/v1/history", "/v1/frame", "/v1/health"} {
+		r := httptest.NewRequest("GET", "http://192.168.219.101:8787"+path, nil)
+		r.RemoteAddr = "192.168.219.42:12345"
+		w := httptest.NewRecorder()
+		h.ServeHTTP(w, r)
+		if w.Code != http.StatusOK {
+			t.Fatalf("%s: %d", path, w.Code)
+		}
+	}
+	for _, tc := range []struct {
+		method, host, peer string
+		want               int
+	}{
+		{"GET", "192.168.219.101:8787", "8.8.8.8:12345", 403},
+		{"GET", "192.168.219.101:8787", "[2001:db8::1]:12345", 403},
+		{"GET", "evil.example", "192.168.219.42:12345", 403},
+		{"GET", "192.168.219.102:8787", "192.168.219.42:12345", 403},
+		{"GET", "192.168.219.101:8787", "invalid", 403},
+		{"POST", "192.168.219.101:8787", "192.168.219.42:12345", 405},
+		{"HEAD", "192.168.219.101:8787", "192.168.219.42:12345", 200},
+	} {
+		r := httptest.NewRequest(tc.method, "http://"+tc.host+"/v1/health", nil)
+		r.RemoteAddr = tc.peer
+		r.Header.Set("X-Forwarded-For", "192.168.219.42")
+		w := httptest.NewRecorder()
+		h.ServeHTTP(w, r)
+		if w.Code != tc.want {
+			t.Errorf("%+v: got %d", tc, w.Code)
+		}
+	}
 }

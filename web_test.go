@@ -174,3 +174,18 @@ func TestWebFrameCollectionStatus(t *testing.T) {
 		t.Fatal(f.Busy, f.Next)
 	}
 }
+
+func TestClassicLayout(t *testing.T) {
+	s:=Snapshot{H:History{}}
+	seedDemo(&s)
+	v:=viewOptions{cols:80,rows:40,periods:3,remaining:true,classic:true}
+	f:=webFrame(s,v,true)
+	if f.Style!="classic"||f.Layout!="portrait"||len(f.rawGraph)==0||len(f.curves)==0{t.Fatal(f.Style,f.Layout)}
+	if strings.Contains(plainGraph(f.rawLines),"╭"){t.Fatal("classic has boxes")}
+	v.classic=false
+	g:=webFrame(s,v,true)
+	if g.Style!="dashboard"||!strings.Contains(plainGraph(g.rawLines),"╭"){t.Fatal(g.Style)}
+	var c GraphCapture
+	frame:=renderShared(s,120,30,3,0,0,true,true,true,time.Time{},"",&c)
+	if len(c.Lines)==0||!strings.Contains(frame,strings.Join(c.Lines,"\r\n")){t.Fatal("capture not displayed")}
+}

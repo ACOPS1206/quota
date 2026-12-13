@@ -330,6 +330,7 @@ func store(s Sample) error {
 func nativeFetch(ctx context.Context, id string) (Provider, error) {
 	var s Sample
 	var e error
+	var cached []Sample
 	switch id {
 	case "claude":
 		h := history("claude")
@@ -337,6 +338,7 @@ func nativeFetch(ctx context.Context, id string) (Provider, error) {
 			return Provider{}, errors.New("Claude statusLine: waiting for first observation")
 		}
 		s = h[len(h)-1]
+		cached=h
 	case "codex":
 		s, e = codex(ctx)
 	case "antigravity":
@@ -401,6 +403,32 @@ func nativeFetch(ctx context.Context, id string) (Provider, error) {
 				windows[1] = w
 			default:
 				windows = append(windows, w)
+			}
+		}
+		// A partial hook update can omit either period. Restore only the latest
+		// actual observation for that period when its known reset is still future.
+		// STALE prevents assigning the new sample timestamp to recovered values.
+		now:=time.Now()
+		for i, bucketID:=range []string{"five_hour","seven_day"} {
+			if windows[i].Used!=nil {
+				if !windows[i].Reset.IsZero()&&!windows[i].Reset.After(now) {
+					windows[i].Used=nil
+					p.State="STALE"
+				}
+				continue
+			}
+			found:=false
+			for j:=len(cached)-2;j>=0&&!found;j-- {
+				for _,b:=range cached[j].Buckets {
+					if b.ID!=bucketID {continue}
+					found=true
+					if b.Remaining!=nil && b.Reset>now.Unix() && cached[j].At<=now.Unix() {
+						windows[i].Used=pct(100-*b.Remaining)
+						windows[i].Reset=time.Unix(b.Reset,0)
+						p.State="STALE"
+					}
+					break
+				}
 			}
 		}
 		p.Windows = windows

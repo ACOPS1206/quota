@@ -24,7 +24,8 @@ Antigravity count-only credits are not plotted as percentages. Choose its model 
 from all three. Mean is descriptive, not pooled remaining capacity.
 
 ## Keys
-1/2/3 provider, g window/model group, t range 1h/6h/24h/7d, v used/left,
+1 toggles 5h, 2 toggles 7d, 3/g cycles AGY model groups, d toggles Classic/Dashboard,
+t range 1h/6h/24h/7d, v used/left,
 left/right or h/l pan by a quarter of the chosen span, 0 live, r refresh,
 e capture the last displayed graph (ANSI, TXT, text-cell SVG, CSV, JSON), q quit.
 The historical view stays fixed during refresh. Export writes a unique directory
@@ -143,7 +144,10 @@ history pan and ANSI capture. [1] toggles 5h (original uppercase C/X/A/M sample 
 At overlapping cells, 5h observation labels remain visible over weekly dots.
 [3] or g cycles Antigravity model groups. Both periods use exact window
 durations and separate means, with no lines across gaps longer than five
-minutes. Native terminal controls remain unchanged.
+minutes. Native terminal and Web use the same period toggles and graph engine.
+Press d to switch Classic (compact, no boxes) and Dashboard. The desktop
+starts in Classic; use --style dashboard to change the initial layout.
+The browser starts in Dashboard. The frame API accepts style=classic or dashboard.
 The browser polls frames every 5 seconds after each completed request, retries
 failed requests, and refreshes immediately on returning to the tab or reconnecting.
 Browsers may suspend background tabs. The status line distinguishes the last
@@ -152,6 +156,8 @@ collection uses its own interval (default 60 seconds). Claude's five_hour and
 seven_day slots remain visible after a first valid observation even when one is
 absent; missing values are shown as -- (null in the API), never estimated.
 Claude Code only supplies new rate-limit observations through statusLine.
+For a partial hook update, a previous observation with a known future reset may
+be shown as STALE; expired values are hidden. No synthetic history is created.
 
 For consistent Nerd Font glyphs on mobile, supply a licensed local WOFF2:
 

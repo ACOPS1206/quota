@@ -489,6 +489,31 @@ func renderCaptured(s Snapshot, width, height, selected, win, ri int, left, demo
 	add(dim + clip(footer, width-1) + reset)
 	return strings.Join(lines, "\r\n")
 }
+// The interactive terminal and web view share the same graph/layout engine.
+func renderShared(s Snapshot,width,height,periods,group,ri int,left,demo,classic bool,end time.Time,notice string,capture *GraphCapture) string {
+	if capture!=nil {*capture=GraphCapture{}}
+	if width<32||height<16 {return "Terminal too small (minimum 32x16). Resize or press q.\r\n"}
+	width=min(180,width)
+	f:=webFrame(s,viewOptions{cols:width,rows:height-2,periods:periods,group:group,span:ri,remaining:left,classic:classic,end:end},demo)
+	if len(f.rawLines)>height-2 && !classic {
+		f=webFrame(s,viewOptions{cols:width,rows:height-2,periods:periods,group:group,span:ri,remaining:left,classic:true,end:end},demo)
+	}
+	lines:=append([]string(nil),f.rawLines...)
+	if len(lines)>height-2 {return "Enlarge terminal to display quota and graph. Resize or press q.\r\n"}
+	if capture!=nil {
+		stop:=f.graphEnd
+		*capture=GraphCapture{Lines:append([]string(nil),f.rawGraph...),Start:stop.Add(-ranges[ri]),End:stop,Left:left,Demo:demo,Note:f.Style,Points:exportPoints(f.curves,stop.Add(-ranges[ri]),stop)}
+	}
+	for len(lines)<height-2 {lines=append(lines,"")}
+	mode:="Dashboard";if classic{mode="Classic"}
+	if f.Style=="classic"&&!classic{mode="Dashboard (compact)"}
+	footer:=fmt.Sprintf(" [1:%t] 5h [2:%t] 7d [3] AGY [d] %s [t] range [v] mode [e] export [r] refresh [q] quit",periods&1!=0,periods&2!=0,mode)
+	status:=" next "+countdown(s.Next)
+	if s.Busy {status=" collecting..."}
+	if notice!=""{status=notice}
+	lines=append(lines,dim+clip(status,width-1)+reset,dim+clip(footer,width-1)+reset)
+	return strings.Join(lines,"\r\n")
+}
 func main() {
 	if len(os.Args) > 1 && os.Args[1] == "web" {
 		if e := webMode(os.Args[2:]); e != nil {
@@ -504,11 +529,14 @@ func main() {
 	demo := flag.Bool("demo", false, "synthetic sample data; never saved")
 	interval := flag.Duration("interval", 60*time.Second, "refresh interval (local min 30s, API min 5s)")
 	api := flag.String("api", "", "read-only quota web server URL (remote mode)")
+	style:=flag.String("style","classic","terminal layout: classic or dashboard")
 	flag.Bool("no-tokens", false, "deprecated; local token totals unavailable")
 	once := flag.Bool("once", false, "print one snapshot without interactive TUI")
 	base, _ := os.UserConfigDir()
 	path := flag.String("history", filepath.Join(base, "quota-tui", "native-history.json"), "history path (empty disables persistence)")
 	flag.Parse()
+	if *style!="classic"&&*style!="dashboard" {fmt.Fprintln(os.Stderr,"--style must be classic or dashboard");os.Exit(2)}
+	classic:=*style=="classic"
 	minimum := 30*time.Second
 	if *api != "" {
 		minimum = 5*time.Second
@@ -540,7 +568,7 @@ func main() {
 	}
 	if *once {
 		if *demo {
-			fmt.Println(render(m.s, 100, 30, 0, 0, 1, true, true))
+			fmt.Println(renderShared(m.s,100,40,3,0,1,true,true,classic,time.Time{},"",nil))
 			return
 		}
 		go m.loop(ctx)
@@ -548,7 +576,7 @@ func main() {
 			time.Sleep(100 * time.Millisecond)
 			s := m.snapshot()
 			if !s.Busy && !s.Next.IsZero() {
-				fmt.Println(render(s, 100, 30, 0, 0, 0, true, s.RemoteDemo))
+				fmt.Println(renderShared(s,100,40,3,0,0,true,s.RemoteDemo,classic,time.Time{},"",nil))
 				return
 			}
 			if ctx.Err() != nil {
@@ -583,7 +611,7 @@ func main() {
 	go m.loop(ctx)
 	tick := time.NewTicker(time.Second)
 	defer tick.Stop()
-	sel, win, ri := 0, 0, 0
+	periods, group, ri := 3, 0, 0
 	var graphEnd time.Time
 	notice := ""
 	esc := 0
@@ -592,12 +620,8 @@ func main() {
 	var displayed GraphCapture
 	draw := func() {
 		s := m.snapshot()
-		if len(s.P[sel].Windows) > 0 {
-			win = min(win, len(s.P[sel].Windows)-1)
-		} else {
-			win = 0
-		}
-		fmt.Fprint(tty, "\x1b[H\x1b[2J"+renderCaptured(s, w, h, sel, win, ri, left, *demo || s.RemoteDemo, graphEnd, notice, &displayed))
+		if n:=len(agyGroups(s.P[2]));n>0 {group%=n} else {group=0}
+		fmt.Fprint(tty, "\x1b[H\x1b[2J"+renderShared(s,w,h,periods,group,ri,left,*demo||s.RemoteDemo,classic,graphEnd,notice,&displayed))
 	}
 	draw()
 	for {
@@ -648,14 +672,12 @@ func main() {
 
 			case 'q', 'Q', 3:
 				return
-			case '1', '2', '3':
-				sel = int(k - '1')
-				win = 0
-			case 'g', 'G':
-				n := len(m.snapshot().P[sel].Windows)
-				if n > 0 {
-					win = (win + 1) % n
-				}
+			case '1','2':
+				periods ^= int(k-'0')
+			case '3','g','G':
+				if n:=len(agyGroups(m.snapshot().P[2]));n>0 {group=(group+1)%n}
+			case 'd','D':
+				classic=!classic
 			case 't', 'T':
 				ri = (ri + 1) % len(ranges)
 				if !graphEnd.IsZero() {

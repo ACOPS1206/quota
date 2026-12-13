@@ -24,6 +24,7 @@ import (
 var webHTML []byte
 
 type viewOptions struct {
+	classic bool
 	periods, group int
 	legacy bool
 	cols, rows, provider, window, span int
@@ -31,6 +32,10 @@ type viewOptions struct {
 	end                                time.Time
 }
 type frameResponse struct {
+	Style string `json:"style"`
+	rawLines, rawGraph []string
+	curves []series
+	graphEnd time.Time
 	Periods int `json:"periods"`
 	Group int `json:"group"`
 	Groups int `json:"groups"`
@@ -55,6 +60,7 @@ func queryInt(r *http.Request, k string, def, lo, hi int) int {
 func options(r *http.Request) viewOptions {
 	v := viewOptions{cols: queryInt(r, "cols", 48, 32, 180), rows: queryInt(r, "rows", 36, 16, 100), provider: queryInt(r, "provider", 0, 0, 2), window: queryInt(r, "window", 0, 0, 100), span: queryInt(r, "range", 0, 0, 3), remaining: r.URL.Query().Get("mode") != "used"}
 	q := r.URL.Query()
+	v.classic = q.Get("style") == "classic"
 	v.periods = queryInt(r,"periods",3,0,3)
 	v.group = queryInt(r,"group",0,0,10000)
 	v.legacy = !q.Has("periods") && (q.Has("provider") || q.Has("window"))
@@ -94,7 +100,7 @@ func webFrame(s Snapshot, v viewOptions, demo bool) frameResponse {
 	if end.IsZero() {
 		end = now
 	}
-	wide := v.cols >= 74 && v.cols >= v.rows*2
+	wide := !v.classic && v.cols >= 74 && v.cols >= v.rows*2
 	lw, gw := v.cols, v.cols
 	if wide {
 		lw = max(34, min(48, v.cols*2/5))
@@ -109,23 +115,24 @@ func webFrame(s Snapshot, v viewOptions, demo bool) frameResponse {
 	count := 0
 	// The summary is strictly an equal-weight mean of three matching, known
 	// five-hour windows. Never average stale or model-specific unknown buckets.
-	for _, p := range s.P {
+	for i, p := range s.P {
 		if p.State == "STALE" || p.State == "ERROR" || p.State == "WAIT" {
 			continue
 		}
-		for _, w := range p.Windows {
-			if w.ID == "primary" && w.Minutes == 300 && w.Used != nil && *w.Used >= 0 && *w.Used <= 100 {
-				total += display(*w.Used, v.remaining)
-				count++
-				break
-			}
+		if w := periodWindow(p,i,300,group); w != nil && w.Used != nil && *w.Used >= 0 && *w.Used <= 100 {
+			total += display(*w.Used,v.remaining)
+			count++
 		}
 	}
 	avg := "--"
 	if count == 3 {
 		avg = fmt.Sprintf("%.1f%%", total/3)
 	}
-	lhs = append(lhs, frameBox("󰄨 OVERVIEW", []string{" 5h mean (3) " + avg, dim + " 󰒋 Unified API · " + mode + reset}, lw)...)
+	if v.classic {
+		lhs = append(lhs, dim+" 5h mean (3) "+avg+reset)
+	} else {
+		lhs = append(lhs, frameBox("󰄨 OVERVIEW", []string{" 5h mean (3) " + avg, dim + " 󰒋 Unified API · " + mode + reset}, lw)...)
+	}
 	for i, p := range s.P {
 		state := p.State
 		if state == "" {
@@ -150,6 +157,25 @@ func webFrame(s Snapshot, v viewOptions, demo bool) frameResponse {
 		if v.legacy && i == v.provider && v.window >= 2 {
 			start = v.window - 1
 		}
+		if v.classic {
+			lhs = append(lhs, colors[i]+bold+" "+names[i]+reset+"  "+clip(state,12))
+			if len(windows)==0 {
+				lhs=append(lhs,dim+"  "+clip(p.Error,lw-2)+reset)
+			}
+			for j:=start;j<len(windows)&&j<start+2;j++ {
+				x:=windows[j]
+				label:=x.Label
+				if x.Minutes==300 {label="5h"} else if x.Minutes==10080 {label="7d"}
+				mark:=" "
+				if (x.Minutes==300 && v.periods&1!=0)||(x.Minutes==10080 && v.periods&2!=0) {mark="›"}
+				labelW:=min(17,max(4,lw/5))
+				barW:=min(40,max(4,lw-labelW-20))
+				line:=" "+mark+" "+pad(label,labelW)+" "+bar(x,v.remaining,barW,colors[i])+" "+value(x,v.remaining)
+				if lw>=45 {line+=" "+dim+countdown(x.Reset)+reset}
+				lhs=append(lhs,line)
+			}
+			continue
+		}
 		for j := start; j < len(windows) && j < start+2; j++ {
 			w := windows[j]
 			mark := " "
@@ -164,17 +190,20 @@ func webFrame(s Snapshot, v viewOptions, demo bool) frameResponse {
 		lhs = append(lhs, frameBox(title, body, lw)...)
 	}
 	plotWidth := gw - 8
+	if v.classic {plotWidth=gw-6}
 	plotHeight := max(6, min(22, v.rows-12))
 	if !wide {
 		plotHeight = max(8, min(18, v.rows/2))
 	}
 	graph := []string{bold + " " + rangeNames[v.span] + " / " + mode + reset}
 	var rows []string
+	var graphCurves []series
 	if v.legacy {
 		note, curves, extra := comparison(s,v.provider,v.window,end,ranges[v.span])
 		graph=append(graph,dim+" "+clip(note,gw-4)+reset)
 		if extra!="" {graph=append(graph,dim+" "+clip(extra,gw-4)+reset)}
 		graph=append(graph,colors[0]+" C Claude "+reset+colors[1]+" X Codex"+reset,colors[2]+" A AGY "+reset+"\x1b[38;5;220m M Mean(3) "+reset+"+ overlap")
+		graphCurves=curves
 		rows=overlay(curves,end,ranges[v.span],plotWidth,plotHeight,v.remaining)
 	} else {
 		graph=append(graph,dim+" "+[]string{"No periods selected","5h limit","7d limit","5h + 7d limits"}[v.periods]+reset)
@@ -183,7 +212,16 @@ func webFrame(s Snapshot, v viewOptions, demo bool) frameResponse {
 		if v.periods&1!=0 {graph=append(graph," · 5h: C X A M")}
 		if v.periods&2!=0 {graph=append(graph," · 7d: dotted")}
 		graph=append(graph,"\x1b[38;5;220m Mean(3)"+reset+" + overlap")
-		rows=overlayStyled(periodComparison(s,v.periods,group,end,ranges[v.span]),end,ranges[v.span],plotWidth,plotHeight,v.remaining,true)
+		graphCurves=periodComparison(s,v.periods,group,end,ranges[v.span])
+		rows=overlayStyled(graphCurves,end,ranges[v.span],plotWidth,plotHeight,v.remaining,true)
+	}
+	if v.classic {
+		graph = []string{bold+" "+rangeNames[v.span]+" / "+mode+" / "+[]string{"OFF","5h","7d","5h + 7d"}[v.periods]+reset,
+			colors[0]+" C Claude "+reset+colors[1]+" X Codex "+reset+colors[2]+" A AGY"+reset,
+			" · 7d / C X A 5h / "+ "\x1b[38;5;220m M mean"+reset}
+		if group!="" && gw>=45 {graph=append(graph,dim+" "+clip("AGY: "+safe(group),gw-2)+reset)}
+		plotHeight=max(3,min(22,v.rows-len(lhs)-len(graph)-6))
+		rows=overlayStyled(graphCurves,end,ranges[v.span],plotWidth,plotHeight,v.remaining,!v.legacy)
 	}
 	for i,row:=range rows {
 		label := fmt.Sprintf("%3d", int(math.Round(100-float64(i)*100/float64(plotHeight-1))))
@@ -197,6 +235,8 @@ func webFrame(s Snapshot, v viewOptions, demo bool) frameResponse {
 	}
 	graph = append(graph, dim+"     "+pad(startLabel, plotWidth-len(endLabel))+endLabel+reset)
 	rhs := frameBox("󰄨 QUOTA HISTORY", graph, gw)
+	style:="dashboard"
+	if v.classic {rhs=graph;style="classic"}
 	layout := "portrait"
 	lines := []string{}
 	if wide {
@@ -212,7 +252,7 @@ func webFrame(s Snapshot, v viewOptions, demo bool) frameResponse {
 			lines = append(lines, cellPad(l, lw)+" "+r)
 		}
 	} else {
-		lines = append(lhs, rhs...)
+		if v.classic {lines=append(append(append([]string{},lhs...),dim+strings.Repeat("─",v.cols-1)+reset),rhs...)} else {lines=append(lhs,rhs...)}
 	}
 	state := "LIVE"
 	if !v.end.IsZero() {
@@ -221,7 +261,11 @@ func webFrame(s Snapshot, v viewOptions, demo bool) frameResponse {
 	if demo {
 		state = "DEMO / " + state
 	}
-	lines = append([]string{bold + "  quota_ " + reset + dim + " / " + state + reset, dim + strings.Repeat("─", v.cols) + reset}, lines...)
+	if s.Remote {state="API / "+state}
+	header:=bold+"  quota_ "+reset+dim+" / "+state+reset
+	if v.classic {header=bold+" quota_ "+reset+dim+" AI USAGE / "+state+" / "+mode+reset}
+	if cellLen(header)>v.cols {header=bold+" quota_ "+reset+dim+" / "+state+reset}
+	lines = append([]string{header, dim + strings.Repeat("─", v.cols) + reset}, lines...)
 	convert := func(a []string) [][]textRun {
 		out := make([][]textRun, 0, len(a))
 		for _, l := range a {
@@ -233,7 +277,7 @@ func webFrame(s Snapshot, v viewOptions, demo bool) frameResponse {
 	if !s.Next.IsZero() {
 		next = s.Next.Unix()
 	}
-	return frameResponse{Periods:v.periods,Group:v.group,Groups:len(groups),Lines:convert(lines),Graph:convert(rhs),Layout:layout,End:end.Unix(),Live:v.end.IsZero(),Window:v.window,Demo:demo,Busy:s.Busy,Next:next}
+	return frameResponse{Style:style,rawLines:lines,rawGraph:rhs,curves:graphCurves,graphEnd:end,Periods:v.periods,Group:v.group,Groups:len(groups),Lines:convert(lines),Graph:convert(rhs),Layout:layout,End:end.Unix(),Live:v.end.IsZero(),Window:v.window,Demo:demo,Busy:s.Busy,Next:next}
 }
 
 // privateIPv4 accepts only explicit RFC 1918 IPv4 literals.

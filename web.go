@@ -349,12 +349,13 @@ func webHandler(m *Monitor, demo bool, token, font string, lanIP net.IP) http.Ha
 		type provider struct {
 			ID       string    `json:"id"`
 			State    string    `json:"state"`
+			Error string `json:"error,omitempty"`
 			Observed time.Time `json:"observed_at"`
 			Windows  []win     `json:"windows"`
 		}
 		ps := []provider{}
 		for i, p := range s.P {
-			a := provider{ids[i], p.State, p.Measured, []win{}}
+			a := provider{ids[i], p.State, p.Error, p.Measured, []win{}}
 			for _, x := range p.Windows {
 				var rem *float64
 				if x.Used != nil {

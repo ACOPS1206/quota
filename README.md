@@ -90,6 +90,25 @@ Default history path still follows os.UserConfigDir. The hook cache retains the
 existing ~/.local/state/quota_ path on all platforms; QUOTA_HOME overrides it.
 Windows file permissions are determined by the user's ACLs, not Unix chmod bits.
 
+## Desktop API client
+
+Run quota_ on macOS, Linux or Windows without any local provider CLI or login:
+
+    ./quota_ --api http://192.168.219.101:8787
+
+For faster polling, add --interval 10s (minimum 5s; default 60s). For a
+single snapshot, add --once. The existing native TUI and capture keys work
+with the server's normalized quota and seven-day history. The client only
+GETs /v1/quota and /v1/history?range=3&end=0, never writes to the server or
+the local history file. Failed requests retain the last snapshot as STALE.
+It does not remotely trigger vendor refreshes. Demo servers remain marked DEMO.
+
+For authenticated remote access, use HTTPS and set QUOTA_WEB_TOKEN in the
+client environment. HTTP without a token is allowed for private IPs or
+localhost; HTTP with a token is only allowed on loopback. Redirects are not
+followed. Run the server in web mode first; it remains responsible for
+local CLI collection. Normal local mode is unchanged.
+
 ## Mobile
 
 No Android APK or iOS IPA is included. To view your live data, SSH into a

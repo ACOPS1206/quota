@@ -43,6 +43,7 @@ type Point struct {
 }
 type History map[string][]Point
 type Snapshot struct {
+	Remote, RemoteDemo bool
 	P            [3]Provider
 	H            History
 	Busy         bool
@@ -154,6 +155,7 @@ func seedDemo(s *Snapshot) {
 }
 
 type Monitor struct {
+	remote *remoteClient
 	mu       sync.Mutex
 	s        Snapshot
 	path     string
@@ -173,6 +175,10 @@ func (m *Monitor) snapshot() Snapshot {
 	return s
 }
 func (m *Monitor) loop(ctx context.Context) {
+	if m.remote != nil {
+		m.remoteLoop(ctx)
+		return
+	}
 	for {
 		start := time.Now()
 		m.mu.Lock()
@@ -369,8 +375,12 @@ func renderCaptured(s Snapshot, width, height, selected, win, ri int, left, demo
 		mode = "LEFT"
 	}
 	state := "LIVE"
+	if s.Remote {
+		state = "API / LIVE"
+	}
 	if demo {
 		state = "DEMO / SYNTHETIC"
+		if s.Remote { state = "API / DEMO" }
 	}
 	busy := "next " + countdown(s.Next)
 	if s.Busy {
@@ -492,22 +502,40 @@ func main() {
 		return
 	}
 	demo := flag.Bool("demo", false, "synthetic sample data; never saved")
-	interval := flag.Duration("interval", 60*time.Second, "refresh interval (min 30s)")
+	interval := flag.Duration("interval", 60*time.Second, "refresh interval (local min 30s, API min 5s)")
+	api := flag.String("api", "", "read-only quota web server URL (remote mode)")
 	flag.Bool("no-tokens", false, "deprecated; local token totals unavailable")
 	once := flag.Bool("once", false, "print one snapshot without interactive TUI")
 	base, _ := os.UserConfigDir()
 	path := flag.String("history", filepath.Join(base, "quota-tui", "native-history.json"), "history path (empty disables persistence)")
 	flag.Parse()
-	if *interval < 30*time.Second {
-		fmt.Fprintln(os.Stderr, "interval must be at least 30s")
+	minimum := 30*time.Second
+	if *api != "" {
+		minimum = 5*time.Second
+	}
+	if *interval < minimum {
+		fmt.Fprintf(os.Stderr, "interval must be at least %s\n", minimum)
 		os.Exit(2)
+	}
+	var remote *remoteClient
+	if *api != "" {
+		if *demo {
+			fmt.Fprintln(os.Stderr,"--api cannot be combined with --demo")
+			os.Exit(2)
+		}
+		var err error
+		remote,err = newRemoteClient(*api,os.Getenv("QUOTA_WEB_TOKEN"))
+		if err != nil {
+			fmt.Fprintln(os.Stderr,err)
+			os.Exit(2)
+		}
 	}
 	ctx, stop := signal.NotifyContext(context.Background(), platformSignals()...)
 	defer stop()
-	m := &Monitor{path: *path, interval: *interval, demo: *demo, refresh: make(chan struct{}, 1), s: Snapshot{H: History{}}}
+	m := &Monitor{path: *path, interval: *interval, demo: *demo, remote:remote, refresh: make(chan struct{}, 1), s: Snapshot{H: History{}, Remote:remote!=nil}}
 	if *demo {
 		seedDemo(&m.s)
-	} else if *path != "" {
+	} else if remote == nil && *path != "" {
 		m.s.H = load(*path)
 	}
 	if *once {
@@ -520,7 +548,7 @@ func main() {
 			time.Sleep(100 * time.Millisecond)
 			s := m.snapshot()
 			if !s.Busy && !s.Next.IsZero() {
-				fmt.Println(render(s, 100, 30, 0, 0, 0, true, false))
+				fmt.Println(render(s, 100, 30, 0, 0, 0, true, s.RemoteDemo))
 				return
 			}
 			if ctx.Err() != nil {
@@ -569,7 +597,7 @@ func main() {
 		} else {
 			win = 0
 		}
-		fmt.Fprint(tty, "\x1b[H\x1b[2J"+renderCaptured(s, w, h, sel, win, ri, left, *demo, graphEnd, notice, &displayed))
+		fmt.Fprint(tty, "\x1b[H\x1b[2J"+renderCaptured(s, w, h, sel, win, ri, left, *demo || s.RemoteDemo, graphEnd, notice, &displayed))
 	}
 	draw()
 	for {

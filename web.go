@@ -222,6 +222,11 @@ func webFrame(s Snapshot, v viewOptions, demo bool) frameResponse {
 		if group!="" && gw>=45 {graph=append(graph,dim+" "+clip("AGY: "+safe(group),gw-2)+reset)}
 		plotHeight=max(3,min(22,v.rows-len(lhs)-len(graph)-6))
 		rows=overlayStyled(graphCurves,end,ranges[v.span],plotWidth,plotHeight,v.remaining,!v.legacy)
+	} else if wide {
+		// Reserve the graph legend, axes and frame so a normal desktop
+		// terminal can actually switch to Dashboard without falling back.
+		plotHeight=max(3,min(plotHeight,v.rows-len(graph)-6))
+		rows=overlayStyled(graphCurves,end,ranges[v.span],plotWidth,plotHeight,v.remaining,!v.legacy)
 	}
 	for i,row:=range rows {
 		label := fmt.Sprintf("%3d", int(math.Round(100-float64(i)*100/float64(plotHeight-1))))

@@ -189,3 +189,11 @@ func TestClassicLayout(t *testing.T) {
 	frame:=renderShared(s,120,30,3,0,0,true,true,true,time.Time{},"",&c)
 	if len(c.Lines)==0||!strings.Contains(frame,strings.Join(c.Lines,"\r\n")){t.Fatal("capture not displayed")}
 }
+
+func TestSharedDashboardFitsDesktop(t *testing.T) {
+	s:=Snapshot{H:History{}}
+	seedDemo(&s)
+	var c GraphCapture
+	frame:=renderShared(s,120,30,3,0,0,true,true,false,time.Time{},"",&c)
+	if c.Note!="dashboard"||!strings.Contains(frame,"╭")||len(strings.Split(frame,"\r\n"))!=30{t.Fatal(c.Note,frame)}
+}

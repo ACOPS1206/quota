@@ -1,0 +1,29 @@
+=== RUN   TestMeanThree
+--- PASS: TestMeanThree (0.00s)
+=== RUN   TestPan
+--- PASS: TestPan (0.00s)
+=== RUN   TestExport
+--- PASS: TestExport (0.00s)
+=== RUN   TestCaptureColors
+--- PASS: TestCaptureColors (0.00s)
+=== RUN   TestNative
+--- PASS: TestNative (0.00s)
+=== RUN   TestHistory
+--- PASS: TestHistory (0.00s)
+=== RUN   TestPlot
+--- PASS: TestPlot (0.00s)
+=== RUN   TestRender
+--- PASS: TestRender (0.00s)
+=== RUN   TestWebFrameResponsive
+--- PASS: TestWebFrameResponsive (0.01s)
+=== RUN   TestWebAPI
+--- PASS: TestWebAPI (0.00s)
+=== RUN   TestWebPan
+--- PASS: TestWebPan (0.00s)
+=== RUN   TestWebUnsafeBind
+--- PASS: TestWebUnsafeBind (0.00s)
+PASS
+ok  	quota-tui	(cached)
+
+PASS go vet (before compact label refinement)
+PASS HTTP demo frames 38x46, 100x28, 150x50 (before compact label refinement)

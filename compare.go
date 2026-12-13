@@ -1,0 +1,151 @@
+package main
+
+import (
+	"fmt"
+	"strings"
+	"time"
+)
+
+type series struct {
+	tag    rune
+	color  string
+	points []Point
+}
+
+// One observed sample per provider per 5-minute bucket; mean only if all 3 exist.
+func mean3(a [3][]Point, now time.Time, span time.Duration) []Point {
+	type bucket struct {
+		p  [3]Point
+		ok [3]bool
+	}
+	bins := map[int64]bucket{}
+	for i, points := range a {
+		for _, p := range points {
+			if p.At.Before(now.Add(-span)) || p.At.After(now) || p.Used < 0 || p.Used > 100 {
+				continue
+			}
+			k := p.At.Unix() / 300
+			b := bins[k]
+			if !b.ok[i] || p.At.After(b.p[i].At) {
+				b.p[i], b.ok[i] = p, true
+			}
+			bins[k] = b
+		}
+	}
+	var out []Point
+	for k := now.Add(-span).Unix() / 300; k <= now.Unix()/300; k++ {
+		b := bins[k]
+		if !b.ok[0] || !b.ok[1] || !b.ok[2] {
+			continue
+		}
+		t := b.p[0].At
+		for _, p := range b.p {
+			if p.At.After(t) {
+				t = p.At
+			}
+		}
+		out = append(out, Point{t, (b.p[0].Used + b.p[1].Used + b.p[2].Used) / 3})
+	}
+	return out
+}
+
+func comparison(s Snapshot, selected, win int, now time.Time, span time.Duration) (string, []series, string) {
+	slot := "primary"
+	var extra *Window
+	if win >= 0 && win < len(s.P[selected].Windows) {
+		w := s.P[selected].Windows[win]
+		if strings.HasPrefix(w.ID, "extra:") {
+			extra = &w
+			if selected == 2 && w.Minutes == 10080 {
+				slot = "secondary"
+			}
+		} else {
+			slot = w.ID
+		}
+	}
+	var a [3][]Point
+	var duration [3]string
+	var minutes [3]int
+	var lines []series
+	for i, p := range s.P {
+		duration[i] = "?"
+		if i == 2 && extra != nil && selected == 2 {
+			a[i] = s.H[key(i, *extra)]
+			minutes[i] = extra.Minutes
+			if extra.Minutes > 0 {
+				duration[i] = fmt.Sprintf("%dm", extra.Minutes)
+			}
+			lines = append(lines, series{'A', colors[i], a[i]})
+			continue
+		}
+		for _, w := range p.Windows {
+			if w.ID == slot {
+				a[i] = s.H[key(i, w)]
+				if w.Minutes > 0 {
+					duration[i] = fmt.Sprintf("%gm", float64(w.Minutes))
+					minutes[i] = w.Minutes
+				}
+				break
+			}
+		}
+		lines = append(lines, series{[]rune("CXA")[i], colors[i], a[i]})
+	}
+	if minutes[0] > 0 && minutes[0] == minutes[1] && minutes[1] == minutes[2] {
+		lines = append(lines, series{'M', "\x1b[38;5;220m", mean3(a, now, span)})
+	}
+	note := fmt.Sprintf("%s C/X/A: %s/%s/%s", slot, duration[0], duration[1], duration[2])
+	if extra != nil && selected != 2 {
+		lines = append(lines, series{'E', "\x1b[38;5;213m", s.H[key(selected, *extra)]})
+		return note, lines, "E: " + names[selected] + " / " + extra.Label
+	}
+	if extra != nil && selected == 2 {
+		return note, lines, "A: " + extra.Label
+	}
+	return note, lines, ""
+}
+
+// Overlay the existing time-based plots. Letters are actual samples; '+' means overlap.
+func overlay(ss []series, now time.Time, span time.Duration, w, h int, left bool) []string {
+	grids := make([][]string, len(ss))
+	for i, s := range ss {
+		grids[i] = plot(s.points, now, span, w, h, left)
+	}
+	out := make([]string, h)
+	for y := 0; y < h; y++ {
+		rows := make([][]rune, len(ss))
+		for i := range ss {
+			rows[i] = []rune(grids[i][y])
+		}
+		var b strings.Builder
+		for x := 0; x < w; x++ {
+			n, winner := 0, -1
+			for i := range ss {
+				if rows[i][x] == '●' {
+					n++
+					winner = i
+				}
+			}
+			if n > 1 {
+				b.WriteString(bold + "+" + reset)
+				continue
+			}
+			if n == 1 {
+				b.WriteString(ss[winner].color + string(ss[winner].tag) + reset)
+				continue
+			}
+			for i := range ss {
+				if rows[i][x] == '·' {
+					winner = i
+					break
+				}
+			}
+			if winner >= 0 {
+				b.WriteString(ss[winner].color + "·" + reset)
+			} else {
+				b.WriteByte(' ')
+			}
+		}
+		out[y] = b.String()
+	}
+	return out
+}

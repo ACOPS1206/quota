@@ -181,7 +181,7 @@ func webFrame(s Snapshot, v viewOptions, demo bool) frameResponse {
 		if group!="" {graph=append(graph,dim+" "+clip("AGY: "+safe(group),gw-4)+reset)}
 		graph=append(graph,colors[0]+" Claude "+reset+colors[1]+" Codex "+reset+colors[2]+" AGY"+reset)
 		if v.periods&1!=0 {graph=append(graph," · 5h: C X A M")}
-		if v.periods&2!=0 {graph=append(graph," ━ 7d: solid")}
+		if v.periods&2!=0 {graph=append(graph," · 7d: dotted")}
 		graph=append(graph,"\x1b[38;5;220m Mean(3)"+reset+" + overlap")
 		rows=overlayStyled(periodComparison(s,v.periods,group,end,ranges[v.span]),end,ranges[v.span],plotWidth,plotHeight,v.remaining,true)
 	}

@@ -2,7 +2,6 @@ package main
 
 import (
 	"fmt"
-	"math"
 	"strings"
 	"time"
 )
@@ -110,16 +109,12 @@ func overlay(ss []series, now time.Time, span time.Duration, w, h int, left bool
 	return overlayStyled(ss,now,span,w,h,left,false)
 }
 func overlayStyled(ss []series, now time.Time, span time.Duration, w, h int, left, periods bool) []string {
-	// Lowercase tags are internal identifiers for the solid weekly series.
+	// Lowercase tags are internal identifiers for the marker-free dotted weekly series.
 	// Never render those identifiers; retain uppercase sample labels for 5h.
 	isWeekly := func(s series) bool { return periods && s.tag >= 'a' && s.tag <= 'z' }
 	grids := make([][]string, len(ss))
 	for i, s := range ss {
-		if isWeekly(s) {
-			grids[i] = weeklyPlot(s.points,now,span,w,h,left)
-		} else {
-			grids[i] = plot(s.points, now, span, w, h, left)
-		}
+		grids[i] = plot(s.points, now, span, w, h, left)
 	}
 	out := make([]string, h)
 	for y := 0; y < h; y++ {
@@ -145,7 +140,7 @@ func overlayStyled(ss []series, now time.Time, span time.Duration, w, h int, lef
 				continue
 			}
 			for i := range ss {
-				if isWeekly(ss[i]) && (rows[i][x] == '●' || rows[i][x] == '━' || rows[i][x] == '│') {
+				if isWeekly(ss[i]) && (rows[i][x] == '●' || rows[i][x] == '·') {
 					winner = i
 					break
 				}
@@ -161,7 +156,7 @@ func overlayStyled(ss []series, now time.Time, span time.Duration, w, h int, lef
 			if winner >= 0 {
 				glyph := rows[winner][x]
 				if isWeekly(ss[winner]) && glyph == '●' {
-					glyph = '━'
+					glyph = '·'
 				}
 				b.WriteString(ss[winner].color + string(glyph) + reset)
 			} else {
@@ -243,35 +238,5 @@ func periodComparison(s Snapshot, mask int, group string, now time.Time, span ti
 			out = append(out,series{rune(p.tags[3]),"\x1b[38;5;220m",m})
 		}
 	}
-	return out
-}
-
-// Solid character-cell segments between observations, never across gaps >5 min.
-func weeklyPlot(a []Point, now time.Time, span time.Duration, w,h int,left bool) []string {
-	grid:=make([][]rune,h)
-	for y:=range grid {grid[y]=[]rune(strings.Repeat(" ",w))}
-	start:=now.Add(-span)
-	px,py:=-1,-1
-	var prev time.Time
-	for _,p:=range a {
-		if p.At.Before(start)||p.At.After(now)||math.IsNaN(p.Used)||p.Used<0||p.Used>100 {continue}
-		x:=int(math.Round(float64(p.At.Sub(start))/float64(span)*float64(w-1)))
-		y:=int(math.Round((100-display(p.Used,left))/100*float64(h-1)))
-		if px>=0 && x>px && p.At.Sub(prev)<=5*time.Minute {
-			lastY:=py
-			for xx:=px+1;xx<=x;xx++ {
-				yy:=int(math.Round(float64(py)+float64(y-py)*float64(xx-px)/float64(x-px)))
-				for v:=min(lastY,yy);v<=max(lastY,yy);v++ {
-					if grid[v][xx]==' ' {grid[v][xx]='│'}
-				}
-				if grid[yy][xx]!='●' {grid[yy][xx]='━'}
-				lastY=yy
-			}
-		}
-		grid[y][x]='●'
-		px,py,prev=x,y,p.At
-	}
-	out:=make([]string,h)
-	for y:=range grid {out[y]=string(grid[y])}
 	return out
 }

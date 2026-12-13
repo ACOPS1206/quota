@@ -33,13 +33,6 @@ func TestPeriodComparison(t *testing.T) {
 		for i,c:=range curves {if c.tag!=rune(tc.tags[i])||len(c.points)!=1{t.Fatal(c)};if c.tag=='a'&&c.points[0].Used!=31{t.Fatal(c)}}
 	}
 }
-func TestWeeklySolid(t *testing.T) {
-	now:=time.Unix(1800000000,0)
-	a:=[]Point{{now.Add(-4*time.Minute),50},{now.Add(-time.Minute),50}}
-	if got:=weeklyPlot(a,now,5*time.Minute,11,5,false)[2];got!="  ●━━━━━●  "{t.Fatal(got)}
-	if got:=plot(a,now,5*time.Minute,11,5,false)[2];got!="  ●·····●  "{t.Fatal(got)}
-}
-
 func TestPeriodGraphGlyphs(t *testing.T) {
 	now := time.Unix(1800000000, 0)
 	points := []Point{{now.Add(-4*time.Minute), 50}, {now.Add(-time.Minute), 50}}
@@ -51,16 +44,25 @@ func TestPeriodGraphGlyphs(t *testing.T) {
 		t.Fatal(got, original)
 	}
 	got = plainGraph(overlayStyled([]series{week}, now, 5*time.Minute, 11, 5, false, true))
-	if !strings.Contains(got, "━━━━━━━") || strings.ContainsAny(got, "cCxXaAmM●") {
+	if !strings.Contains(got, "·······") || strings.ContainsAny(got, "cCxXaAmM●━│") {
 		t.Fatal(got)
 	}
 	got = plainGraph(overlayStyled([]series{five, week}, now, 5*time.Minute, 11, 5, false, true))
-	if !strings.Contains(got, "C━━━━━C") {
+	if !strings.Contains(got, "C·····C") {
 		t.Fatal(got)
 	}
-	// An isolated weekly observation uses a single solid cell, never a letter.
+	// An isolated weekly observation uses a single dot, never a letter.
 	got = plainGraph(overlayStyled([]series{{'a', colors[2], points[:1]}}, now, 5*time.Minute, 11, 5, false, true))
-	if strings.Count(got, "━") != 1 || strings.ContainsAny(got, "aA●") {
+	if strings.Count(got, "·") != 1 || strings.ContainsAny(got, "aA●") {
+		t.Fatal(got)
+	}
+}
+
+func TestWeeklyDottedGap(t *testing.T) {
+	now := time.Unix(1800000000, 0)
+	points := []Point{{now.Add(-10*time.Minute), 50}, {now, 50}}
+	got := plainGraph(overlayStyled([]series{{'c', colors[0], points}}, now, 10*time.Minute, 11, 5, false, true))
+	if !strings.Contains(got, "·         ·") || strings.Count(got, "·") != 2 {
 		t.Fatal(got)
 	}
 }

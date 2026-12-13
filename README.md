@@ -139,8 +139,8 @@ wide viewports switch to two columns. Rotation and resize keep the selected
 time viewport. Small screens may scroll. Use keyboard or text touch controls
 for quota-period toggles, Antigravity group, history range, used/remaining,
 history pan and ANSI capture. [1] toggles 5h (original uppercase C/X/A/M sample labels and dotted segments),
-[2] toggles 7d (solid colored line cells without letter markers). Both are enabled by default.
-At overlapping cells, 5h observation labels remain visible over weekly lines.
+[2] toggles 7d (colored dotted lines without letter markers). Both are enabled by default.
+At overlapping cells, 5h observation labels remain visible over weekly dots.
 [3] or g cycles Antigravity model groups. Both periods use exact window
 durations and separate means, with no lines across gaps longer than five
 minutes. Native terminal controls remain unchanged.

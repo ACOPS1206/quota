@@ -200,7 +200,33 @@ func webFrame(s Snapshot, v viewOptions, demo bool) frameResponse {
 	return frameResponse{convert(lines), convert(rhs), layout, end.Unix(), v.end.IsZero(), v.window, demo}
 }
 
-func webAuth(token string, next http.Handler) http.Handler {
+// privateIPv4 accepts only explicit RFC 1918 IPv4 literals.
+func privateIPv4(host string) net.IP {
+	ip := net.ParseIP(host)
+	if ip == nil || strings.Contains(host, ":") || ip.To4() == nil || !ip.IsPrivate() {
+		return nil
+	}
+	return ip.To4()
+}
+
+func validateWebAccess(host, token string, noAuth bool) (local bool, lanIP net.IP, err error) {
+	ip := net.ParseIP(host)
+	local = host == "localhost" || (ip != nil && ip.IsLoopback())
+	if noAuth {
+		lanIP = privateIPv4(host)
+		if lanIP == nil {
+			return local, nil, fmt.Errorf("--no-auth requires an explicit private IPv4 listen address")
+		}
+		if token != "" {
+			return local, nil, fmt.Errorf("--no-auth conflicts with QUOTA_WEB_TOKEN; unset the variable first")
+		}
+	} else if !local && len(token) < 16 {
+		return local, nil, fmt.Errorf("non-loopback bind requires QUOTA_WEB_TOKEN of at least 16 characters")
+	}
+	return local, lanIP, nil
+}
+
+func webAuth(token string, lanIP net.IP, next http.Handler) http.Handler {
 	expected := sha256.Sum256([]byte(token))
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		w.Header().Set("Cache-Control", "no-store")
@@ -208,7 +234,18 @@ func webAuth(token string, next http.Handler) http.Handler {
 		w.Header().Set("Referrer-Policy", "no-referrer")
 		w.Header().Set("X-Frame-Options", "DENY")
 		w.Header().Set("Content-Security-Policy", "default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; connect-src 'self'; font-src 'self'; base-uri 'none'; frame-ancestors 'none'; form-action 'none'")
-		if token != "" {
+		if lanIP != nil {
+			// Use the actual TCP peer, never spoofable forwarding headers.
+			peer, _, err := net.SplitHostPort(r.RemoteAddr)
+			host := r.Host
+			if h, _, e := net.SplitHostPort(host); e == nil {
+				host = h
+			}
+			if err != nil || privateIPv4(peer) == nil || !lanIP.Equal(privateIPv4(host)) {
+				http.Error(w, "Private network access only", http.StatusForbidden)
+				return
+			}
+		} else if token != "" {
 			candidate := ""
 			if strings.HasPrefix(r.Header.Get("Authorization"), "Bearer ") {
 				candidate = strings.TrimPrefix(r.Header.Get("Authorization"), "Bearer ")
@@ -241,7 +278,7 @@ func webAuth(token string, next http.Handler) http.Handler {
 		next.ServeHTTP(w, r)
 	})
 }
-func webHandler(m *Monitor, demo bool, token, font string) http.Handler {
+func webHandler(m *Monitor, demo bool, token, font string, lanIP net.IP) http.Handler {
 	mux := http.NewServeMux()
 	jsonOut := func(w http.ResponseWriter, x any) {
 		w.Header().Set("Content-Type", "application/json; charset=utf-8")
@@ -314,11 +351,12 @@ func webHandler(m *Monitor, demo bool, token, font string) http.Handler {
 		jsonOut(w, map[string]any{"demo": demo, "start": start, "end": end, "series": h})
 	})
 	mux.HandleFunc("/v1/frame", func(w http.ResponseWriter, r *http.Request) { jsonOut(w, webFrame(m.snapshot(), options(r), demo)) })
-	return webAuth(token, mux)
+	return webAuth(token, lanIP, mux)
 }
 func webMode(args []string) error {
 	f := flag.NewFlagSet("web", flag.ContinueOnError)
 	listen := f.String("listen", "127.0.0.1:8787", "listen address")
+	noAuth := f.Bool("no-auth", false, "allow unauthenticated private IPv4 access (explicit private bind required)")
 	demo := f.Bool("demo", false, "synthetic demo; no collection")
 	interval := f.Duration("interval", 60*time.Second, "collector refresh interval")
 	font := f.String("font", "", "optional local Nerd Font Mono WOFF2 file")
@@ -340,10 +378,9 @@ func webMode(args []string) error {
 	if e != nil {
 		return e
 	}
-	ip := net.ParseIP(host)
-	local := host == "localhost" || (ip != nil && ip.IsLoopback())
-	if !local && len(token) < 16 {
-		return fmt.Errorf("non-loopback bind requires QUOTA_WEB_TOKEN of at least 16 characters")
+	local, lanIP, e := validateWebAccess(host, token, *noAuth)
+	if e != nil {
+		return e
 	}
 	if *font != "" {
 		st, e := os.Stat(*font)
@@ -368,7 +405,7 @@ func webMode(args []string) error {
 	}
 	defer ln.Close()
 	go m.loop(ctx)
-	srv := &http.Server{Handler: webHandler(m, *demo, token, *font), ReadHeaderTimeout: 5 * time.Second, ReadTimeout: 10 * time.Second, WriteTimeout: 20 * time.Second, IdleTimeout: 30 * time.Second, MaxHeaderBytes: 16384}
+	srv := &http.Server{Handler: webHandler(m, *demo, token, *font, lanIP), ReadHeaderTimeout: 5 * time.Second, ReadTimeout: 10 * time.Second, WriteTimeout: 20 * time.Second, IdleTimeout: 30 * time.Second, MaxHeaderBytes: 16384}
 	go func() {
 		<-ctx.Done()
 		c, cancel := context.WithTimeout(context.Background(), 5*time.Second)
@@ -380,7 +417,10 @@ func webMode(args []string) error {
 		scheme = "https"
 	}
 	fmt.Printf("quota_ web: %s://%s\n", scheme, ln.Addr())
-	if !local && *cert == "" {
+	if *noAuth {
+		fmt.Fprintln(os.Stderr, "WARNING: authentication disabled; private IPv4 peers can read quota data. Do not forward or proxy this port to untrusted networks.")
+	}
+	if !local && *cert == "" && !*noAuth {
 		fmt.Fprintln(os.Stderr, "Use an encrypted VPN or HTTPS reverse proxy. HTTP does not protect credentials.")
 	}
 	if *cert != "" {

@@ -129,7 +129,7 @@ No font file is bundled. Without one, the browser uses a local font or fallback.
 
 ### Private network / reverse proxy
 
-Default listener: 127.0.0.1:8787. A non-loopback bind requires
+Default listener: 127.0.0.1:8787. By default, a non-loopback bind requires
 QUOTA_WEB_TOKEN with at least 16 characters. Use a VPN or HTTPS.
 For a local HTTPS reverse proxy:
 
@@ -142,6 +142,21 @@ API clients: Authorization: Bearer <token>.
 Direct TLS: supply both --tls-cert and --tls-key.
 Do not expose unencrypted HTTP to the public internet.
 
+For a trusted LAN only, explicitly opt out of authentication:
+
+    ./quota_ web --listen 192.168.219.101:8787 --no-auth
+
+Replace the example IP with your machine’s LAN address and open that IP in the
+browser. Unset QUOTA_WEB_TOKEN first if it is configured. This mode requires an
+explicit RFC 1918 IPv4 bind (10/8, 172.16/12, or 192.168/16); wildcard, public,
+loopback, hostname and IPv6 binds are rejected. HTTP requests must use the
+bound IP as Host and originate from a private IPv4 TCP peer. Forwarding headers
+are ignored. This is not a same-subnet firewall: use a firewall to restrict
+clients to your trusted LAN. All read endpoints and historical usage are visible
+without a password. Never port-forward, publicly proxy, or expose this mode via
+DMZ; NAT or private reverse proxies can hide an external client’s actual IP.
+Without --no-auth, the existing authentication policy remains unchanged.
+
 ### Unified read API
 
 - GET /v1/quota and /v1/providers: normalized quota windows, observation
@@ -152,7 +167,7 @@ Do not expose unencrypted HTTP to the public internet.
   colored character runs, separate graph capture, viewport and layout.
 - GET /v1/health: service status.
 
-All endpoints share authentication. Read only. Remote ingestion, SSE,
+All endpoints share the selected access policy. Read only. Remote ingestion, SSE,
 native iOS and Android builds are not implemented yet. The server collects
 from locally signed-in CLIs. Do not use multiple writers for the same history
 file. Demo does not save data. Web mode is not a remote command shell.

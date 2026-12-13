@@ -110,9 +110,12 @@ func overlay(ss []series, now time.Time, span time.Duration, w, h int, left bool
 	return overlayStyled(ss,now,span,w,h,left,false)
 }
 func overlayStyled(ss []series, now time.Time, span time.Duration, w, h int, left, periods bool) []string {
+	// Lowercase tags are internal identifiers for the solid weekly series.
+	// Never render those identifiers; retain uppercase sample labels for 5h.
+	isWeekly := func(s series) bool { return periods && s.tag >= 'a' && s.tag <= 'z' }
 	grids := make([][]string, len(ss))
 	for i, s := range ss {
-		if periods && s.tag >= 'A' && s.tag <= 'Z' {
+		if isWeekly(s) {
 			grids[i] = weeklyPlot(s.points,now,span,w,h,left)
 		} else {
 			grids[i] = plot(s.points, now, span, w, h, left)
@@ -128,7 +131,7 @@ func overlayStyled(ss []series, now time.Time, span time.Duration, w, h int, lef
 		for x := 0; x < w; x++ {
 			n, winner := 0, -1
 			for i := range ss {
-				if rows[i][x] == '●' {
+				if rows[i][x] == '●' && !isWeekly(ss[i]) {
 					n++
 					winner = i
 				}
@@ -142,7 +145,7 @@ func overlayStyled(ss []series, now time.Time, span time.Duration, w, h int, lef
 				continue
 			}
 			for i := range ss {
-				if rows[i][x] == '━' || rows[i][x] == '│' {
+				if isWeekly(ss[i]) && (rows[i][x] == '●' || rows[i][x] == '━' || rows[i][x] == '│') {
 					winner = i
 					break
 				}
@@ -156,7 +159,11 @@ func overlayStyled(ss []series, now time.Time, span time.Duration, w, h int, lef
 				}
 			}
 			if winner >= 0 {
-				b.WriteString(ss[winner].color + string(rows[winner][x]) + reset)
+				glyph := rows[winner][x]
+				if isWeekly(ss[winner]) && glyph == '●' {
+					glyph = '━'
+				}
+				b.WriteString(ss[winner].color + string(glyph) + reset)
 			} else {
 				b.WriteByte(' ')
 			}
@@ -221,7 +228,7 @@ func periodComparison(s Snapshot, mask int, group string, now time.Time, span ti
 	for _, p := range []struct {
 		bit, minutes int
 		tags string
-	}{{1,300,"cxam"},{2,10080,"CXAM"}} {
+	}{{1,300,"CXAM"},{2,10080,"cxam"}} {
 		if mask&p.bit == 0 {
 			continue
 		}

@@ -119,7 +119,14 @@ canvas or SVG UI. Narrow viewports stack provider panels above the graph;
 wide viewports switch to two columns. Rotation and resize keep the selected
 time viewport. Small screens may scroll. Use keyboard or text touch controls
 for provider, window, range, used/remaining, history pan and ANSI capture.
-The [r] command updates the frame; collection uses its own interval.
+The browser polls frames every 5 seconds after each completed request, retries
+failed requests, and refreshes immediately on returning to the tab or reconnecting.
+Browsers may suspend background tabs. The status line distinguishes the last
+frame update from the next server collection. The [r] command updates the frame;
+collection uses its own interval (default 60 seconds). Claude's five_hour and
+seven_day slots remain visible after a first valid observation even when one is
+absent; missing values are shown as -- (null in the API), never estimated.
+Claude Code only supplies new rate-limit observations through statusLine.
 
 For consistent Nerd Font glyphs on mobile, supply a licensed local WOFF2:
 

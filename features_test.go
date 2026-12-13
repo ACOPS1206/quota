@@ -114,3 +114,36 @@ func TestNative(t *testing.T) {
 		t.Fatal(g, e)
 	}
 }
+
+func TestClaudeMissingWindows(t *testing.T) {
+	t.Setenv("QUOTA_HOME", t.TempDir())
+	for _, tc := range []struct {
+		input string
+		five, week *float64
+	}{
+		{`{"rate_limits":{"seven_day":{"used_percentage":11}}}`, nil, pct(11)},
+		{`{"rate_limits":{"five_hour":{"used_percentage":0}}}`, pct(0), nil},
+		{`{"rate_limits":{"five_hour":{"used_percentage":23},"seven_day":{"used_percentage":11}}}`, pct(23), pct(11)},
+	} {
+		s, err := parseClaude([]byte(tc.input))
+		if err != nil {
+			t.Fatal(err)
+		}
+		if err = store(s); err != nil {
+			t.Fatal(err)
+		}
+		p, err := nativeFetch(context.Background(), "claude")
+		if err != nil || len(p.Windows) != 2 {
+			t.Fatal(p, err)
+		}
+		for i, want := range []*float64{tc.five, tc.week} {
+			w := p.Windows[i]
+			if w.ID != []string{"primary", "secondary"}[i] || w.Minutes != []int{300, 10080}[i] {
+				t.Fatal(w)
+			}
+			if (w.Used == nil) != (want == nil) || (want != nil && *w.Used != *want) {
+				t.Fatalf("window %d: got %v want %v", i, w.Used, want)
+			}
+		}
+	}
+}

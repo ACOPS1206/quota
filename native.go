@@ -386,6 +386,25 @@ func nativeFetch(ctx context.Context, id string) (Provider, error) {
 	if len(p.Windows) == 0 {
 		return Provider{}, errors.New("no percentage quota exposed")
 	}
+	if id == "claude" {
+		// Each subscription window may independently be absent from statusLine.
+		// Keep stable slots and represent unavailable values as nil, not zero.
+		windows := []Window{
+			{ID: "primary", Label: "five_hour", Minutes: 300},
+			{ID: "secondary", Label: "seven_day", Minutes: 10080},
+		}
+		for _, w := range p.Windows {
+			switch w.ID {
+			case "primary":
+				windows[0] = w
+			case "secondary":
+				windows[1] = w
+			default:
+				windows = append(windows, w)
+			}
+		}
+		p.Windows = windows
+	}
 	return p, nil
 }
 func claudeHook() {

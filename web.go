@@ -36,6 +36,8 @@ type frameResponse struct {
 	Live   bool        `json:"live"`
 	Window int         `json:"window"`
 	Demo   bool        `json:"demo"`
+	Busy   bool        `json:"collecting"`
+	Next   int64       `json:"next_refresh"`
 }
 
 func queryInt(r *http.Request, k string, def, lo, hi int) int {
@@ -197,7 +199,11 @@ func webFrame(s Snapshot, v viewOptions, demo bool) frameResponse {
 		}
 		return out
 	}
-	return frameResponse{convert(lines), convert(rhs), layout, end.Unix(), v.end.IsZero(), v.window, demo}
+	next := int64(0)
+	if !s.Next.IsZero() {
+		next = s.Next.Unix()
+	}
+	return frameResponse{convert(lines), convert(rhs), layout, end.Unix(), v.end.IsZero(), v.window, demo, s.Busy, next}
 }
 
 // privateIPv4 accepts only explicit RFC 1918 IPv4 literals.

@@ -159,3 +159,18 @@ func TestWebNoAuthLAN(t *testing.T) {
 		}
 	}
 }
+
+func TestWebFrameCollectionStatus(t *testing.T) {
+	s := Snapshot{H: History{}, Busy: true, Next: time.Now().Add(time.Minute)}
+	seedDemo(&s)
+	f := webFrame(s, viewOptions{cols: 42, rows: 40, remaining: true}, true)
+	if !f.Busy || f.Next != s.Next.Unix() {
+		t.Fatal(f.Busy, f.Next)
+	}
+	s.Busy = false
+	s.Next = time.Time{}
+	f = webFrame(s, viewOptions{cols: 42, rows: 40, remaining: true}, true)
+	if f.Busy || f.Next != 0 {
+		t.Fatal(f.Busy, f.Next)
+	}
+}

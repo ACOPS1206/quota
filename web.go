@@ -24,11 +24,16 @@ import (
 var webHTML []byte
 
 type viewOptions struct {
+	periods, group int
+	legacy bool
 	cols, rows, provider, window, span int
 	remaining                          bool
 	end                                time.Time
 }
 type frameResponse struct {
+	Periods int `json:"periods"`
+	Group int `json:"group"`
+	Groups int `json:"groups"`
 	Lines  [][]textRun `json:"lines"`
 	Graph  [][]textRun `json:"graph"`
 	Layout string      `json:"layout"`
@@ -49,6 +54,10 @@ func queryInt(r *http.Request, k string, def, lo, hi int) int {
 }
 func options(r *http.Request) viewOptions {
 	v := viewOptions{cols: queryInt(r, "cols", 48, 32, 180), rows: queryInt(r, "rows", 36, 16, 100), provider: queryInt(r, "provider", 0, 0, 2), window: queryInt(r, "window", 0, 0, 100), span: queryInt(r, "range", 0, 0, 3), remaining: r.URL.Query().Get("mode") != "used"}
+	q := r.URL.Query()
+	v.periods = queryInt(r,"periods",3,0,3)
+	v.group = queryInt(r,"group",0,0,10000)
+	v.legacy = !q.Has("periods") && (q.Has("provider") || q.Has("window"))
 	if n, e := strconv.ParseInt(r.URL.Query().Get("end"), 10, 64); e == nil && n > 0 {
 		v.end = clampEnd(time.Unix(n, 0), time.Now(), ranges[v.span])
 	}
@@ -78,6 +87,9 @@ func webFrame(s Snapshot, v viewOptions, demo bool) frameResponse {
 	} else {
 		v.window = v.window % len(s.P[v.provider].Windows)
 	}
+	groups := agyGroups(s.P[2])
+	group := ""
+	if len(groups)>0 { v.group %= len(groups); group=groups[v.group] } else { v.group=0 }
 	end := v.end
 	if end.IsZero() {
 		end = now
@@ -120,21 +132,28 @@ func webFrame(s Snapshot, v viewOptions, demo bool) frameResponse {
 			state = "WAIT"
 		}
 		title := []string{"󰧑 CLAUDE", " CODEX", "󰊭 ANTIGRAVITY"}[i]
-		if i == v.provider {
+		if v.legacy && i == v.provider {
 			title = "› " + title
 		}
 		body := []string{colors[i] + " " + clip(state, 12) + reset}
 		if len(p.Windows) == 0 {
 			body = append(body, " "+clip(p.Error, lw-4))
 		}
+		windows:=p.Windows
+		if !v.legacy && i==2 && group!="" {
+			windows=nil
+			for _,minutes:=range []int{300,10080} {
+				if w:=periodWindow(p,i,minutes,group);w!=nil {windows=append(windows,*w)}
+			}
+		}
 		start := 0
-		if i == v.provider && v.window >= 2 {
+		if v.legacy && i == v.provider && v.window >= 2 {
 			start = v.window - 1
 		}
-		for j := start; j < len(p.Windows) && j < start+2; j++ {
-			w := p.Windows[j]
+		for j := start; j < len(windows) && j < start+2; j++ {
+			w := windows[j]
 			mark := " "
-			if i == v.provider && j == v.window {
+			if (v.legacy && i == v.provider && j == v.window) || (!v.legacy && ((w.Minutes==300 && v.periods&1!=0)||(w.Minutes==10080 && v.periods&2!=0))) {
 				mark = "›"
 			}
 			label := pad(w.Label, lw-15)
@@ -144,18 +163,29 @@ func webFrame(s Snapshot, v viewOptions, demo bool) frameResponse {
 		}
 		lhs = append(lhs, frameBox(title, body, lw)...)
 	}
-	note, curves, extra := comparison(s, v.provider, v.window, end, ranges[v.span])
 	plotWidth := gw - 8
 	plotHeight := max(6, min(22, v.rows-12))
 	if !wide {
 		plotHeight = max(8, min(18, v.rows/2))
 	}
-	graph := []string{bold + " " + rangeNames[v.span] + " / " + mode + reset, dim + " " + clip(note, gw-4) + reset}
-	if extra != "" {
-		graph = append(graph, dim+" "+clip(extra, gw-4)+reset)
+	graph := []string{bold + " " + rangeNames[v.span] + " / " + mode + reset}
+	var rows []string
+	if v.legacy {
+		note, curves, extra := comparison(s,v.provider,v.window,end,ranges[v.span])
+		graph=append(graph,dim+" "+clip(note,gw-4)+reset)
+		if extra!="" {graph=append(graph,dim+" "+clip(extra,gw-4)+reset)}
+		graph=append(graph,colors[0]+" C Claude "+reset+colors[1]+" X Codex"+reset,colors[2]+" A AGY "+reset+"\x1b[38;5;220m M Mean(3) "+reset+"+ overlap")
+		rows=overlay(curves,end,ranges[v.span],plotWidth,plotHeight,v.remaining)
+	} else {
+		graph=append(graph,dim+" "+[]string{"No periods selected","5h limit","7d limit","5h + 7d limits"}[v.periods]+reset)
+		if group!="" {graph=append(graph,dim+" "+clip("AGY: "+safe(group),gw-4)+reset)}
+		graph=append(graph,colors[0]+" Claude "+reset+colors[1]+" Codex "+reset+colors[2]+" AGY"+reset)
+		if v.periods&1!=0 {graph=append(graph," · 5h: c x a m")}
+		if v.periods&2!=0 {graph=append(graph," ━ 7d: C X A M")}
+		graph=append(graph,"\x1b[38;5;220m m/M mean(3)"+reset+" + overlap")
+		rows=overlayStyled(periodComparison(s,v.periods,group,end,ranges[v.span]),end,ranges[v.span],plotWidth,plotHeight,v.remaining,true)
 	}
-	graph = append(graph, colors[0]+" C Claude "+reset+colors[1]+" X Codex"+reset, colors[2]+" A AGY "+reset+"\x1b[38;5;220m M Mean(3) "+reset+"+ overlap")
-	for i, row := range overlay(curves, end, ranges[v.span], plotWidth, plotHeight, v.remaining) {
+	for i,row:=range rows {
 		label := fmt.Sprintf("%3d", int(math.Round(100-float64(i)*100/float64(plotHeight-1))))
 		graph = append(graph, dim+label+" │"+reset+row)
 	}
@@ -203,7 +233,7 @@ func webFrame(s Snapshot, v viewOptions, demo bool) frameResponse {
 	if !s.Next.IsZero() {
 		next = s.Next.Unix()
 	}
-	return frameResponse{convert(lines), convert(rhs), layout, end.Unix(), v.end.IsZero(), v.window, demo, s.Busy, next}
+	return frameResponse{Periods:v.periods,Group:v.group,Groups:len(groups),Lines:convert(lines),Graph:convert(rhs),Layout:layout,End:end.Unix(),Live:v.end.IsZero(),Window:v.window,Demo:demo,Busy:s.Busy,Next:next}
 }
 
 // privateIPv4 accepts only explicit RFC 1918 IPv4 literals.

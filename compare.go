@@ -2,6 +2,7 @@ package main
 
 import (
 	"fmt"
+	"math"
 	"strings"
 	"time"
 )
@@ -106,9 +107,16 @@ func comparison(s Snapshot, selected, win int, now time.Time, span time.Duration
 
 // Overlay the existing time-based plots. Letters are actual samples; '+' means overlap.
 func overlay(ss []series, now time.Time, span time.Duration, w, h int, left bool) []string {
+	return overlayStyled(ss,now,span,w,h,left,false)
+}
+func overlayStyled(ss []series, now time.Time, span time.Duration, w, h int, left, periods bool) []string {
 	grids := make([][]string, len(ss))
 	for i, s := range ss {
-		grids[i] = plot(s.points, now, span, w, h, left)
+		if periods && s.tag >= 'A' && s.tag <= 'Z' {
+			grids[i] = weeklyPlot(s.points,now,span,w,h,left)
+		} else {
+			grids[i] = plot(s.points, now, span, w, h, left)
+		}
 	}
 	out := make([]string, h)
 	for y := 0; y < h; y++ {
@@ -134,18 +142,129 @@ func overlay(ss []series, now time.Time, span time.Duration, w, h int, left bool
 				continue
 			}
 			for i := range ss {
-				if rows[i][x] == '·' {
+				if rows[i][x] == '━' || rows[i][x] == '│' {
 					winner = i
 					break
 				}
 			}
+			if winner < 0 {
+				for i := range ss {
+					if rows[i][x] == '·' {
+						winner = i
+						break
+					}
+				}
+			}
 			if winner >= 0 {
-				b.WriteString(ss[winner].color + "·" + reset)
+				b.WriteString(ss[winner].color + string(rows[winner][x]) + reset)
 			} else {
 				b.WriteByte(' ')
 			}
 		}
 		out[y] = b.String()
 	}
+	return out
+}
+
+func agyGroup(w Window) string {
+	if w.ID == "primary" || w.ID == "secondary" {
+		return "default"
+	}
+	if !strings.HasPrefix(w.ID, "extra:native:") {
+		return ""
+	}
+	id := strings.TrimPrefix(w.ID, "extra:native:")
+	if i := strings.LastIndex(id, "/"); i > 0 {
+		return id[:i]
+	}
+	return ""
+}
+func agyGroups(p Provider) []string {
+	var out []string
+	seen := map[string]bool{}
+	for _, w := range p.Windows {
+		g := agyGroup(w)
+		if g != "" && !seen[g] && (w.Minutes == 300 || w.Minutes == 10080) {
+			out = append(out, g)
+			seen[g] = true
+		}
+	}
+	return out
+}
+func periodWindow(p Provider, i, minutes int, group string) *Window {
+	slot := "primary"
+	if minutes == 10080 {
+		slot = "secondary"
+	}
+	var found *Window
+	for j := range p.Windows {
+		w := &p.Windows[j]
+		if w.Minutes != minutes {
+			continue
+		}
+		if i == 2 {
+			if group == "" || agyGroup(*w) != group {
+				continue
+			}
+		} else if w.ID != slot {
+			continue
+		}
+		if found != nil {
+			return nil // ambiguous buckets are not combined
+		}
+		found = w
+	}
+	return found
+}
+func periodComparison(s Snapshot, mask int, group string, now time.Time, span time.Duration) []series {
+	var out []series
+	for _, p := range []struct {
+		bit, minutes int
+		tags string
+	}{{1,300,"cxam"},{2,10080,"CXAM"}} {
+		if mask&p.bit == 0 {
+			continue
+		}
+		var a [3][]Point
+		for i, provider := range s.P {
+			if w := periodWindow(provider,i,p.minutes,group); w != nil {
+				a[i] = s.H[key(i,*w)]
+			}
+			out = append(out,series{rune(p.tags[i]),colors[i],a[i]})
+		}
+		if m := mean3(a,now,span); len(m)>0 {
+			out = append(out,series{rune(p.tags[3]),"\x1b[38;5;220m",m})
+		}
+	}
+	return out
+}
+
+// Solid character-cell segments between observations, never across gaps >5 min.
+func weeklyPlot(a []Point, now time.Time, span time.Duration, w,h int,left bool) []string {
+	grid:=make([][]rune,h)
+	for y:=range grid {grid[y]=[]rune(strings.Repeat(" ",w))}
+	start:=now.Add(-span)
+	px,py:=-1,-1
+	var prev time.Time
+	for _,p:=range a {
+		if p.At.Before(start)||p.At.After(now)||math.IsNaN(p.Used)||p.Used<0||p.Used>100 {continue}
+		x:=int(math.Round(float64(p.At.Sub(start))/float64(span)*float64(w-1)))
+		y:=int(math.Round((100-display(p.Used,left))/100*float64(h-1)))
+		if px>=0 && x>px && p.At.Sub(prev)<=5*time.Minute {
+			lastY:=py
+			for xx:=px+1;xx<=x;xx++ {
+				yy:=int(math.Round(float64(py)+float64(y-py)*float64(xx-px)/float64(x-px)))
+				for v:=min(lastY,yy);v<=max(lastY,yy);v++ {
+					if grid[v][xx]==' ' {grid[v][xx]='│'}
+				}
+				if grid[yy][xx]!='●' {grid[yy][xx]='━'}
+				lastY=yy
+			}
+		}
+		grid[y][x]='●'
+		px,py,prev=x,y,p.At
+	}
+	out:=make([]string,h)
+	for y:=range grid {out[y]=string(grid[y])}
 	return out
 }

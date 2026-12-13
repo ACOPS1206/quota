@@ -118,7 +118,12 @@ from the Go collector/graph engine, without a Node build, CDN, images,
 canvas or SVG UI. Narrow viewports stack provider panels above the graph;
 wide viewports switch to two columns. Rotation and resize keep the selected
 time viewport. Small screens may scroll. Use keyboard or text touch controls
-for provider, window, range, used/remaining, history pan and ANSI capture.
+for quota-period toggles, Antigravity group, history range, used/remaining,
+history pan and ANSI capture. [1] toggles 5h (dotted, lowercase c/x/a/m),
+[2] toggles 7d (solid, uppercase C/X/A/M). Both are enabled by default.
+[3] or g cycles Antigravity model groups. Both periods use exact window
+durations and separate means, with no lines across gaps longer than five
+minutes. Native terminal controls remain unchanged.
 The browser polls frames every 5 seconds after each completed request, retries
 failed requests, and refreshes immediately on returning to the tab or reconnecting.
 Browsers may suspend background tabs. The status line distinguishes the last
@@ -170,8 +175,10 @@ Without --no-auth, the existing authentication policy remains unchanged.
   timestamps, resets and states.
 - GET /v1/history?range=0&end=0: series with observed used percentages.
   Range 0/1/2/3 = 1h/6h/24h/7d; end=0 is live.
-- GET /v1/frame?cols=42&rows=40&provider=0&window=0&range=0&mode=remaining&end=0:
+- GET /v1/frame?cols=42&rows=40&periods=3&group=0&range=0&mode=remaining&end=0:
   colored character runs, separate graph capture, viewport and layout.
+  periods is a bitmask (1=5h, 2=7d, 3=both/default, 0=none); group selects
+  Antigravity group. Legacy provider/window queries without periods still work.
 - GET /v1/health: service status.
 
 All endpoints share the selected access policy. Read only. Remote ingestion, SSE,

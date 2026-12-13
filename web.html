@@ -17,12 +17,12 @@ button:active,button[aria-pressed="true"]{background:#cba6f7;color:#1e1e2e}
 @media(orientation:landscape) and (max-height:500px){:root{font-size:clamp(9px,1.5vw,12px)}}
 </style></head><body><main><span id="measure">00000000000000000000</span><pre id="screen" aria-label="Quota terminal"></pre>
 <div id="controls" aria-label="Terminal commands">
-<button data-key="1">[1 Claude]</button><button data-key="2">[2 Codex]</button><button data-key="3">[3 AGY]</button><button data-key="g">[g Window]</button><button data-key="t">[t Range]</button><button data-key="v">[v Mode]</button><button data-key="h">[← Past]</button><button data-key="l">[→ Next]</button><button data-key="0">[0 Live]</button><button data-key="e">[e Capture]</button><button data-key="r">[r Update]</button>
+<button data-key="1" aria-pressed="true">[1 · 5h]</button><button data-key="2" aria-pressed="true">[2 ━ 7d]</button><button data-key="3">[3 AGY Group]</button><button data-key="t">[t Range]</button><button data-key="v">[v Mode]</button><button data-key="h">[← Past]</button><button data-key="l">[→ Next]</button><button data-key="0">[0 Live]</button><button data-key="e">[e Capture]</button><button data-key="r">[r Update]</button>
 </div><div id="status" role="status">Connecting...</div></main>
 <script>
 "use strict";
 const screen=document.getElementById("screen"),status=document.getElementById("status"),measure=document.getElementById("measure");
-const spans=[3600,21600,86400,604800];let provider=0,win=0,span=0,remaining=true,end=0,last=null,seq=0,active=null,resizeTimer=0,pollTimer=0;
+const spans=[3600,21600,86400,604800];let periods=3,group=0,span=0,remaining=true,end=0,last=null,seq=0,active=null,resizeTimer=0,pollTimer=0;
 const POLL_MS=5000, REQUEST_MS=10000;
 function dimensions(){const rect=measure.getBoundingClientRect();const cw=rect.width/20||8,lh=rect.height||18;return{cols:Math.max(32,Math.min(180,Math.floor(document.querySelector("main").clientWidth/cw))),rows:Math.max(16,Math.min(100,Math.floor(window.innerHeight/lh)))}}
 function draw(lines){const f=document.createDocumentFragment();lines.forEach((line,i)=>{for(const r of line||[]){const t=document.createElement("span");t.textContent=r.Text;if(/^#[0-9a-f]{6}$/i.test(r.Color))t.style.color=r.Color;if(r.Bold)t.style.fontWeight="bold";f.append(t)}if(i<lines.length-1)f.append(document.createTextNode("\n"))});screen.replaceChildren(f)}
@@ -31,14 +31,15 @@ async function update(){
  clearTimeout(pollTimer);
  const n=++seq;if(active)active.abort();const controller=new AbortController();active=controller;
  let timedOut=false;const timeout=setTimeout(()=>{timedOut=true;controller.abort()},REQUEST_MS);
- const d=dimensions();const params=new URLSearchParams({...d,provider,window:win,range:span,mode:remaining?"remaining":"used",end});
- try{const r=await fetch("/v1/frame?"+params,{cache:"no-store",signal:controller.signal});if(!r.ok)throw Error("HTTP "+r.status);const f=await r.json();if(n!==seq)return;last=f;win=f.window;if(!f.live)end=f.end;else end=0;draw(f.lines);const next=f.collecting?"collecting...":f.next_refresh?"next collection "+new Date(f.next_refresh*1000).toLocaleTimeString():"waiting for collector";status.textContent=(f.demo?"DEMO / ":"")+(f.live?"LIVE":"HISTORY")+" / "+f.layout.toUpperCase()+" / "+d.cols+" cols / frame "+new Date().toLocaleTimeString()+" / "+next+" / AUTO 5s"}
+ const d=dimensions();const params=new URLSearchParams({...d,periods,group,range:span,mode:remaining?"remaining":"used",end});
+ try{const r=await fetch("/v1/frame?"+params,{cache:"no-store",signal:controller.signal});if(!r.ok)throw Error("HTTP "+r.status);const f=await r.json();if(n!==seq)return;last=f;group=f.group;if(!f.live)end=f.end;else end=0;draw(f.lines);const next=f.collecting?"collecting...":f.next_refresh?"next collection "+new Date(f.next_refresh*1000).toLocaleTimeString():"waiting for collector";status.textContent=(f.demo?"DEMO / ":"")+(f.live?"LIVE":"HISTORY")+" / "+f.layout.toUpperCase()+" / "+d.cols+" cols / frame "+new Date().toLocaleTimeString()+" / "+next+" / AUTO 5s"}
  catch(e){if(n===seq&&(e.name!=="AbortError"||timedOut))status.textContent="OFFLINE / "+(timedOut?"request timeout":e.message)+" / retry in 5s / last displayed data";}
  finally{clearTimeout(timeout);if(n===seq){active=null;schedulePoll()}}
 }
 function download(content,type,name){const u=URL.createObjectURL(new Blob([content],{type}));const a=document.createElement("a");a.href=u;a.download=name;a.click();setTimeout(()=>URL.revokeObjectURL(u),2000)}
 function capture(){if(!last)return;const lines=last.graph.map(line=>(line||[]).map(r=>{const c=/^#[0-9a-f]{6}$/i.test(r.Color)?r.Color:"#cdd6f4";const rgb=[1,3,5].map(i=>parseInt(c.slice(i,i+2),16));return "\x1b[0m\x1b[38;2;"+rgb.join(";")+"m"+(r.Bold?"\x1b[1m":"")+r.Text}).join("")+"\x1b[0m").join("\n");download(lines+"\n","text/plain;charset=utf-8",(last.demo?"quota-demo-":"quota-")+"graph.ansi");status.textContent="CAPTURE / original character cells + colors"}
-function command(k){if(/^[123]$/.test(k)){provider=Number(k)-1;win=0}else if(k==="g"){win++;if(last&&win>100)win=0}else if(k==="t"){span=(span+1)%4;end=0}else if(k==="v"){remaining=!remaining}else if(k==="h"||k==="l"){const now=Math.floor(Date.now()/1000);end=Math.min(now,Math.max(now-604800+spans[span],(end||now)+(k==="h"?-1:1)*Math.floor(spans[span]/4)));if(end>=now)end=0}else if(k==="0"){end=0}else if(k==="e"){capture();return}else if(k!=="r")return;update()}
+function syncPeriods(){for(const k of [1,2])document.querySelector('[data-key="'+k+'"]').setAttribute("aria-pressed",String(Boolean(periods&k)))}
+function command(k){if(k==="1"||k==="2"){periods^=Number(k);syncPeriods()}else if(k==="3"||k==="g"){if(last&&last.groups>0)group=(group+1)%last.groups}else if(k==="t"){span=(span+1)%4;end=0}else if(k==="v"){remaining=!remaining}else if(k==="h"||k==="l"){const now=Math.floor(Date.now()/1000);end=Math.min(now,Math.max(now-604800+spans[span],(end||now)+(k==="h"?-1:1)*Math.floor(spans[span]/4)));if(end>=now)end=0}else if(k==="0"){end=0}else if(k==="e"){capture();return}else if(k!=="r")return;update()}
 document.getElementById("controls").addEventListener("click",e=>{const k=e.target.dataset.key;if(k)command(k)});
 document.addEventListener("keydown",e=>{if(e.altKey||e.ctrlKey||e.metaKey||e.target.tagName==="BUTTON"&&e.key===" ")return;const k={ArrowLeft:"h",ArrowRight:"l"}[e.key]||e.key.toLowerCase();if("123gtvhl0er".includes(k)&&k.length===1){e.preventDefault();command(k)}});
 function resized(){clearTimeout(resizeTimer);resizeTimer=setTimeout(update,100)}

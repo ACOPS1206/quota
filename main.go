@@ -453,7 +453,7 @@ func renderCaptured(s Snapshot, width, height, selected, win, ri int, left, demo
 	note, curves, extra := comparison(s, selected, win, graphEnd, ranges[ri])
 	graphFirst := len(lines)
 	add(bold + " " + rangeNames[ri] + " / " + mode + " / " + clip(note, width-17) + reset)
-	add(colors[0] + " C Claude " + reset + colors[1] + " X Codex " + reset + colors[2] + " A Antigravity " + reset + "\x1b[38;5;220m M Mean(3) " + reset + "+ overlap")
+	add(colors[0] + " C Claude " + reset + colors[1] + " X Codex " + reset + colors[2] + " A Antigravity " + reset + "\x1b[38;5;220m M Mean(3) " + reset + "rotate overlap")
 	if extra != "" {
 		add("\x1b[38;5;213m" + clip(extra, width-1) + reset)
 	}

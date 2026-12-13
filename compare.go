@@ -104,7 +104,7 @@ func comparison(s Snapshot, selected, win int, now time.Time, span time.Duration
 	return note, lines, ""
 }
 
-// Overlay the existing time-based plots. Letters are actual samples; '+' means overlap.
+// Overlay the existing time-based plots. Overlapping series alternate in their own colors.
 func overlay(ss []series, now time.Time, span time.Duration, w, h int, left bool) []string {
 	return overlayStyled(ss,now,span,w,h,left,false)
 }
@@ -123,42 +123,46 @@ func overlayStyled(ss []series, now time.Time, span time.Duration, w, h int, lef
 			rows[i] = []rune(grids[i][y])
 		}
 		var b strings.Builder
+		// Track each collision set independently, per row. Counting collisions
+		// rather than using x%N also rotates fairly for sparsely spaced samples.
+		turns := map[string]int{}
+		candidates := make([]int, 0, len(ss))
+		choose := func(kind byte, a []int) int {
+			if len(a) == 1 {
+				return a[0]
+			}
+			var key strings.Builder
+			key.WriteByte(kind)
+			for _, i := range a {
+				key.WriteRune(rune(i))
+			}
+			k := key.String()
+			winner := a[turns[k]%len(a)]
+			turns[k]++
+			return winner
+		}
 		for x := 0; x < w; x++ {
-			n, winner := 0, -1
+			candidates = candidates[:0]
 			for i := range ss {
 				if rows[i][x] == '●' && !isWeekly(ss[i]) {
-					n++
-					winner = i
+					candidates = append(candidates, i)
 				}
 			}
-			if n > 1 {
-				b.WriteString(bold + "+" + reset)
-				continue
-			}
-			if n == 1 {
+			// Preserve actual 5h observation labels above interpolated dots.
+			if len(candidates) > 0 {
+				winner := choose('s', candidates)
 				b.WriteString(ss[winner].color + string(ss[winner].tag) + reset)
 				continue
 			}
+			// Weekly observations stay dots even when several curves overlap.
 			for i := range ss {
-				if isWeekly(ss[i]) && (rows[i][x] == '●' || rows[i][x] == '·') {
-					winner = i
-					break
+				if rows[i][x] == '·' || (isWeekly(ss[i]) && rows[i][x] == '●') {
+					candidates = append(candidates, i)
 				}
 			}
-			if winner < 0 {
-				for i := range ss {
-					if rows[i][x] == '·' {
-						winner = i
-						break
-					}
-				}
-			}
-			if winner >= 0 {
-				glyph := rows[winner][x]
-				if isWeekly(ss[winner]) && glyph == '●' {
-					glyph = '·'
-				}
-				b.WriteString(ss[winner].color + string(glyph) + reset)
+			if len(candidates) > 0 {
+				winner := choose('d', candidates)
+				b.WriteString(ss[winner].color + "·" + reset)
 			} else {
 				b.WriteByte(' ')
 			}

@@ -152,6 +152,10 @@ for quota-period toggles, Antigravity group, history range, used/remaining,
 history pan and ANSI capture. [1] toggles 5h (original uppercase C/X/A/M sample labels and dotted segments),
 [2] toggles 7d (colored dotted lines without letter markers). Both are enabled by default.
 At overlapping cells, 5h observation labels remain visible over weekly dots.
+Colliding sample labels alternate in their original provider colors instead of
+being replaced by +. Coincident dotted segments alternate colors too. A single
+character cell still represents only one series at a time; history and export
+observations are unchanged.
 [3] or g cycles Antigravity model groups. Both periods use exact window
 durations and separate means, with no lines across gaps longer than five
 minutes. Native terminal and Web use the same period toggles and graph engine.

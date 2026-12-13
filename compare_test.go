@@ -66,3 +66,50 @@ func TestWeeklyDottedGap(t *testing.T) {
 		t.Fatal(got)
 	}
 }
+
+func TestOverlapRotatesSampleLabels(t *testing.T) {
+	now := time.Unix(1800000000, 0)
+	var points []Point
+	for i := 10; i >= 0; i -= 2 {
+		points = append(points, Point{now.Add(-time.Duration(i)*time.Minute), 100})
+	}
+	curves := []series{
+		{'C', colors[0], points},
+		{'X', colors[1], points},
+		{'A', colors[2], points},
+		{'M', "\x1b[38;5;220m", points},
+	}
+	for _, periods := range []bool{false, true} {
+		row := overlayStyled(curves, now, 10*time.Minute, 11, 5, false, periods)[0]
+		if got := plainGraph([]string{row}); got != "C·X·A·M·C·X" {
+			t.Fatal(got)
+		}
+		for _, s := range curves {
+			if !strings.Contains(row, s.color+string(s.tag)+reset) {
+				t.Fatalf("missing original color for %c: %q", s.tag, row)
+			}
+		}
+	}
+}
+
+func TestOverlapRotatesWeeklyDotColors(t *testing.T) {
+	now := time.Unix(1800000000, 0)
+	points := []Point{{now.Add(-6*time.Minute), 50}, {now.Add(-3*time.Minute), 50}, {now, 50}}
+	curves := []series{
+		{'c', colors[0], points},
+		{'x', colors[1], points},
+		{'a', colors[2], points},
+	}
+	row := overlayStyled(curves, now, 6*time.Minute, 7, 5, false, true)[2]
+	if got := plainGraph([]string{row}); got != "·······" {
+		t.Fatal(got)
+	}
+	for _, s := range curves {
+		if !strings.Contains(row, s.color+"·"+reset) {
+			t.Fatalf("missing weekly color for %c: %q", s.tag, row)
+		}
+	}
+	if !strings.HasPrefix(row, colors[0]+"·"+reset+colors[1]+"·"+reset+colors[2]+"·"+reset) {
+		t.Fatal("dots must rotate through series", row)
+	}
+}

@@ -202,7 +202,7 @@ func webFrame(s Snapshot, v viewOptions, demo bool) frameResponse {
 		note, curves, extra := comparison(s,v.provider,v.window,end,ranges[v.span])
 		graph=append(graph,dim+" "+clip(note,gw-4)+reset)
 		if extra!="" {graph=append(graph,dim+" "+clip(extra,gw-4)+reset)}
-		graph=append(graph,colors[0]+" C Claude "+reset+colors[1]+" X Codex"+reset,colors[2]+" A AGY "+reset+"\x1b[38;5;220m M Mean(3) "+reset+"+ overlap")
+		graph=append(graph,colors[0]+" C Claude "+reset+colors[1]+" X Codex"+reset,colors[2]+" A AGY "+reset+"\x1b[38;5;220m M Mean(3) "+reset+"rotate overlap")
 		graphCurves=curves
 		rows=overlay(curves,end,ranges[v.span],plotWidth,plotHeight,v.remaining)
 	} else {
@@ -211,7 +211,7 @@ func webFrame(s Snapshot, v viewOptions, demo bool) frameResponse {
 		graph=append(graph,colors[0]+" Claude "+reset+colors[1]+" Codex "+reset+colors[2]+" AGY"+reset)
 		if v.periods&1!=0 {graph=append(graph," · 5h: C X A M")}
 		if v.periods&2!=0 {graph=append(graph," · 7d: dotted")}
-		graph=append(graph,"\x1b[38;5;220m Mean(3)"+reset+" + overlap")
+		graph=append(graph,"\x1b[38;5;220m Mean(3)"+reset+" / rotate overlap")
 		graphCurves=periodComparison(s,v.periods,group,end,ranges[v.span])
 		rows=overlayStyled(graphCurves,end,ranges[v.span],plotWidth,plotHeight,v.remaining,true)
 	}

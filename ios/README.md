@@ -35,12 +35,17 @@ two-column frame when the available width permits. Classic is intentionally
 stacked at either orientation. The original server graph cells and colors
 are rendered with native monospaced text. Unsupported private-use Nerd Font
 icons are replaced with a one-cell asterisk. Very short viewports scroll,
-with controls outside the scrollable frame. Use the horizontal command row
+with controls outside the scrollable frame. Landscape graph and provider panel
+bottom borders align on an updated server. Controls and status use the same
+monospaced font size as the frame. Full screen hides both bars, requests hidden
+system overlays, and restores automatic lock on exit or backgrounding. An
+offline indicator remains visible over cached data. Use the horizontal command row
 to reach all commands (including server settings and share).
 
 - 1/2: toggle five-hour and seven-day series independently
 - 3: select AGY group
 - d: Classic / Dashboard
+- f: full-screen display (tap the frame to exit; auto-lock is disabled only while active)
 - t/v: time range and used/remaining
 - arrows / 0: pan / live
 - r: refresh now

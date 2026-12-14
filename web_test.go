@@ -224,3 +224,24 @@ func TestOriginalV2GraphGeometry(t *testing.T) {
 		}
 	}
 }
+
+func TestLandscapeGraphBottomAlignment(t *testing.T) {
+	s := Snapshot{H: History{}}
+	seedDemo(&s)
+	for _, size := range [][2]int{{74, 16}, {90, 24}, {120, 28}, {150, 30}} {
+		for _, mask := range []int{0, 1, 2, 3} {
+			v := viewOptions{cols: size[0], rows: size[1], periods: mask, remaining: true}
+			f := webFrame(s, v, true)
+			if f.Layout != "landscape" {
+				t.Fatalf("expected landscape for %v", size)
+			}
+			if len(f.rawLines) != len(f.rawGraph)+2 {
+				t.Fatalf("graph bottom does not match panels: %v mask=%d lines=%d graph=%d", size, mask, len(f.rawLines), len(f.rawGraph))
+			}
+			last := strings.TrimRight(plainGraph(f.rawLines[len(f.rawLines)-1:]), "\r\n")
+			if strings.Count(last, "╰") != 2 || strings.Count(last, "╯") != 2 {
+				t.Fatalf("expected two closing frame edges on same row: %q", last)
+			}
+		}
+	}
+}

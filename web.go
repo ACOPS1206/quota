@@ -221,7 +221,10 @@ func webFrame(s Snapshot, v viewOptions, demo bool) frameResponse {
 		// Exactly 10 plot rows in the original 120x30 desktop size.
 		plotHeight=max(3,min(10,v.rows-len(lhs)-len(graph)-5))
 	} else if wide {
-		plotHeight=max(3,min(plotHeight,v.rows-len(graph)-6))
+		// Draw more real plot rows, rather than adding blank padding below
+		// the graph. Its lower frame edge aligns with the provider panels.
+		// On unusually short viewports both columns can scroll together.
+		plotHeight = max(3, len(lhs)-len(graph)-4)
 	}
 	graph=append(graph,originalGraphBody(graphCurves,end,ranges[v.span],rangeNames[v.span],plotWidth,plotHeight,v.remaining,!v.legacy,v.end.IsZero())...)
 	rhs := frameBox("󰄨 QUOTA HISTORY", graph, gw)

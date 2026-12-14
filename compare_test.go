@@ -81,8 +81,8 @@ func TestOverlapRotatesSampleLabels(t *testing.T) {
 	}
 	for _, periods := range []bool{false, true} {
 		row := overlayStyled(curves, now, 10*time.Minute, 11, 5, false, periods)[0]
-		if got := plainGraph([]string{row}); got != "C·X·A·M·C·X" {
-			t.Fatal(got)
+		if got := plainGraph([]string{row}); got != "C·X·A·M·C·X\n" {
+			t.Fatalf("unexpected rendered row: %q", got)
 		}
 		for _, s := range curves {
 			if !strings.Contains(row, s.color+string(s.tag)+reset) {
@@ -101,8 +101,8 @@ func TestOverlapRotatesWeeklyDotColors(t *testing.T) {
 		{'a', colors[2], points},
 	}
 	row := overlayStyled(curves, now, 6*time.Minute, 7, 5, false, true)[2]
-	if got := plainGraph([]string{row}); got != "·······" {
-		t.Fatal(got)
+	if got := plainGraph([]string{row}); got != "·······\n" {
+		t.Fatalf("unexpected rendered row: %q", got)
 	}
 	for _, s := range curves {
 		if !strings.Contains(row, s.color+"·"+reset) {

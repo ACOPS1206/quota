@@ -162,6 +162,12 @@ minutes. Native terminal and Web use the same period toggles and graph engine.
 Press d to switch Classic (compact, no boxes) and Dashboard. The desktop
 starts in Classic; use --style dashboard to change the initial layout.
 The browser starts in Dashboard. The frame API accepts style=classic or dashboard.
+Classic restores quota-go-v2's fixed provider/status columns, Session/Weekly
+labels, 32-cell bars at desktop widths, compact colored graph legend, ten
+plot rows at 120x30, relative live axis (-1h ... now), and original ANSI
+216/121/111 provider colors. Dashboard uses the same chart styling with
+responsive height. Pan retains absolute timestamps. The newer period toggles,
+marker-free weekly dots and collision rotation remain available.
 The browser polls frames every 5 seconds after each completed request, retries
 failed requests, and refreshes immediately on returning to the tab or reconnecting.
 Browsers may suspend background tabs. The status line distinguishes the last

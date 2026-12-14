@@ -197,3 +197,30 @@ func TestSharedDashboardFitsDesktop(t *testing.T) {
 	frame:=renderShared(s,120,30,3,0,0,true,true,false,time.Time{},"",&c)
 	if c.Note!="dashboard"||!strings.Contains(frame,"╭")||len(strings.Split(frame,"\r\n"))!=30{t.Fatal(c.Note,frame)}
 }
+
+func TestOriginalV2GraphGeometry(t *testing.T) {
+	s:=Snapshot{H:History{}}
+	seedDemo(&s)
+	v:=viewOptions{cols:120,rows:28,periods:3,remaining:true,classic:true}
+	f:=webFrame(s,v,true)
+	if len(f.rawGraph)!=14 {t.Fatalf("expected heading, legend, ten rows and two axes: %d\n%s",len(f.rawGraph),plainGraph(f.rawGraph))}
+	if !strings.Contains(plainGraph(f.rawGraph[:2]),"C Claude  X Codex  A Antigravity  M Mean(3)") {t.Fatal(plainGraph(f.rawGraph[:2]))}
+	for i,want:=range []string{"100"," 89"," 78"," 67"," 56"," 44"," 33"," 22"," 11","  0"} {
+		if !strings.HasPrefix(plainGraph(f.rawGraph[2+i:3+i]),want+" │") {t.Fatal(i,plainGraph(f.rawGraph[2+i:3+i]))}
+	}
+	if cellLen(f.rawGraph[12])!=117 || !strings.Contains(plainGraph(f.rawGraph[13:]),"-1h") || !strings.HasSuffix(strings.TrimSpace(plainGraph(f.rawGraph[13:])),"now") {t.Fatal(plainGraph(f.rawGraph[12:]))}
+	if colors[0]!="\x1b[38;5;216m"||colors[1]!="\x1b[38;5;121m"||colors[2]!="\x1b[38;5;111m" {t.Fatal(colors)}
+	for _,want:=range []string{"Session","Weekly"} {
+		if !strings.Contains(plainGraph(f.rawLines),want){t.Fatal(want)}
+	}
+	v.end=time.Now().Add(-time.Hour).Truncate(time.Second)
+	f=webFrame(s,v,true)
+	if !strings.Contains(plainGraph(f.rawGraph),v.end.Local().Format("01-02 15:04")){t.Fatal("panned dates lost")}
+	for _,width:=range []int{32,39,46,120}{
+		for _,mask:=range []int{0,1,2,3}{
+			v:=viewOptions{cols:width,rows:40,periods:mask,remaining:true}
+			f:=webFrame(s,v,true)
+			for _,line:=range f.rawLines {if cellLen(line)>width{t.Fatalf("width=%d mask=%d line=%q",width,mask,plainGraph([]string{line}))}}
+		}
+	}
+}

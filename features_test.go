@@ -83,7 +83,7 @@ func TestExport(t *testing.T) {
 func TestCaptureColors(t *testing.T) {
 	line := bold + "+" + reset + colors[0] + "C" + reset + "  " + "\x1b[38;5;220mM" + reset + "│"
 	r := runs(line)
-	if len(r) != 5 || !r[0].Bold || r[1].Color != "#fab387" || r[3].Color != "#ffd700" || plainGraph([]string{line}) != "+C  M│\n" {
+	if len(r) != 5 || !r[0].Bold || r[1].Color != "#ffaf87" || r[3].Color != "#ffd700" || plainGraph([]string{line}) != "+C  M│\n" {
 		t.Fatal(r)
 	}
 	svg := textSVG([]string{line})

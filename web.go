@@ -8,7 +8,6 @@ import (
 	"encoding/json"
 	"flag"
 	"fmt"
-	"math"
 	"net"
 	"net/http"
 	"os"
@@ -128,9 +127,7 @@ func webFrame(s Snapshot, v viewOptions, demo bool) frameResponse {
 	if count == 3 {
 		avg = fmt.Sprintf("%.1f%%", total/3)
 	}
-	if v.classic {
-		lhs = append(lhs, dim+" 5h mean (3) "+avg+reset)
-	} else {
+	if !v.classic {
 		lhs = append(lhs, frameBox("󰄨 OVERVIEW", []string{" 5h mean (3) " + avg, dim + " 󰒋 Unified API · " + mode + reset}, lw)...)
 	}
 	for i, p := range s.P {
@@ -158,20 +155,28 @@ func webFrame(s Snapshot, v viewOptions, demo bool) frameResponse {
 			start = v.window - 1
 		}
 		if v.classic {
-			lhs = append(lhs, colors[i]+bold+" "+names[i]+reset+"  "+clip(state,12))
+			// Match the original v2 fixed columns without restoring obsolete token totals.
+			lhs = append(lhs, colors[i]+bold+"  "+pad(names[i],16)+reset+pad(state,8))
 			if len(windows)==0 {
-				lhs=append(lhs,dim+"  "+clip(p.Error,lw-2)+reset)
+				lhs=append(lhs,graphDim+"    "+clip(p.Error,lw-5)+reset)
 			}
 			for j:=start;j<len(windows)&&j<start+2;j++ {
 				x:=windows[j]
 				label:=x.Label
-				if x.Minutes==300 {label="5h"} else if x.Minutes==10080 {label="7d"}
-				mark:=" "
-				if (x.Minutes==300 && v.periods&1!=0)||(x.Minutes==10080 && v.periods&2!=0) {mark="›"}
-				labelW:=min(17,max(4,lw/5))
-				barW:=min(40,max(4,lw-labelW-20))
-				line:=" "+mark+" "+pad(label,labelW)+" "+bar(x,v.remaining,barW,colors[i])+" "+value(x,v.remaining)
-				if lw>=45 {line+=" "+dim+countdown(x.Reset)+reset}
+				if x.Minutes==300 {label="Session"} else if x.Minutes==10080 {label="Weekly"}
+				if lw<55 {
+					if x.Minutes==300 {label="5h"} else if x.Minutes==10080 {label="7d"}
+				}
+				prefix:="    "
+				if (x.Minutes==300 && v.periods&1!=0)||(x.Minutes==10080 && v.periods&2!=0) {prefix="  › "}
+				labelW:=min(17,max(4,lw-40))
+				barW:=max(8,min(32,lw-48))
+				if lw<55 {
+					labelW=min(10,max(4,lw/4))
+					barW=max(4,min(32,lw-labelW-14))
+				}
+				line:=prefix+pad(label,labelW)+" "+bar(x,v.remaining,barW,colors[i])+" "+value(x,v.remaining)
+				if lw>=55 {line+="  "+graphDim+pad(countdown(x.Reset),8)+reset}
 				lhs=append(lhs,line)
 			}
 			continue
@@ -189,56 +194,36 @@ func webFrame(s Snapshot, v viewOptions, demo bool) frameResponse {
 		}
 		lhs = append(lhs, frameBox(title, body, lw)...)
 	}
+	// v2 chart: one compact heading and colored legend, 100-to-0 axis,
+	// original width and relative live time labels. Only sizing adapts to Web.
+	contentWidth:=gw-2
+	if v.classic {contentWidth=gw-1}
 	plotWidth := gw - 8
-	if v.classic {plotWidth=gw-6}
 	plotHeight := max(6, min(22, v.rows-12))
-	if !wide {
-		plotHeight = max(8, min(18, v.rows/2))
-	}
-	graph := []string{bold + " " + rangeNames[v.span] + " / " + mode + reset}
-	var rows []string
+	if !wide {plotHeight=max(8,min(18,v.rows/2))}
 	var graphCurves []series
+	var note, extra string
 	if v.legacy {
-		note, curves, extra := comparison(s,v.provider,v.window,end,ranges[v.span])
-		graph=append(graph,dim+" "+clip(note,gw-4)+reset)
-		if extra!="" {graph=append(graph,dim+" "+clip(extra,gw-4)+reset)}
-		graph=append(graph,colors[0]+" C Claude "+reset+colors[1]+" X Codex"+reset,colors[2]+" A AGY "+reset+"\x1b[38;5;220m M Mean(3) "+reset+"rotate overlap")
-		graphCurves=curves
-		rows=overlay(curves,end,ranges[v.span],plotWidth,plotHeight,v.remaining)
+		note,graphCurves,extra=comparison(s,v.provider,v.window,end,ranges[v.span])
 	} else {
-		graph=append(graph,dim+" "+[]string{"No periods selected","5h limit","7d limit","5h + 7d limits"}[v.periods]+reset)
-		if group!="" {graph=append(graph,dim+" "+clip("AGY: "+safe(group),gw-4)+reset)}
-		graph=append(graph,colors[0]+" Claude "+reset+colors[1]+" Codex "+reset+colors[2]+" AGY"+reset)
-		if v.periods&1!=0 {graph=append(graph," · 5h: C X A M")}
-		if v.periods&2!=0 {graph=append(graph," · 7d: dotted")}
-		graph=append(graph,"\x1b[38;5;220m Mean(3)"+reset+" / rotate overlap")
+		note=[]string{"No periods selected","5h","7d","5h + 7d"}[v.periods]
 		graphCurves=periodComparison(s,v.periods,group,end,ranges[v.span])
-		rows=overlayStyled(graphCurves,end,ranges[v.span],plotWidth,plotHeight,v.remaining,true)
 	}
+	heading:=" "+rangeNames[v.span]+" / "+mode+" / "+note
+	if !v.legacy && group!="" {
+		groupNote:="AGY: "+safe(group)
+		if cellLen(heading+" / "+groupNote)<=contentWidth {heading+=" / "+groupNote} else {extra=groupNote}
+	}
+	graph:=[]string{bold+clip(heading,contentWidth)+reset}
+	graph=append(graph,originalGraphLegend(contentWidth,v.periods,v.legacy)...)
+	if extra!="" {graph=append(graph,graphDim+" "+clip(extra,contentWidth-1)+reset)}
 	if v.classic {
-		graph = []string{bold+" "+rangeNames[v.span]+" / "+mode+" / "+[]string{"OFF","5h","7d","5h + 7d"}[v.periods]+reset,
-			colors[0]+" C Claude "+reset+colors[1]+" X Codex "+reset+colors[2]+" A AGY"+reset,
-			" · 7d / C X A 5h / "+ "\x1b[38;5;220m M mean"+reset}
-		if group!="" && gw>=45 {graph=append(graph,dim+" "+clip("AGY: "+safe(group),gw-2)+reset)}
-		plotHeight=max(3,min(22,v.rows-len(lhs)-len(graph)-6))
-		rows=overlayStyled(graphCurves,end,ranges[v.span],plotWidth,plotHeight,v.remaining,!v.legacy)
+		// Exactly 10 plot rows in the original 120x30 desktop size.
+		plotHeight=max(3,min(10,v.rows-len(lhs)-len(graph)-5))
 	} else if wide {
-		// Reserve the graph legend, axes and frame so a normal desktop
-		// terminal can actually switch to Dashboard without falling back.
 		plotHeight=max(3,min(plotHeight,v.rows-len(graph)-6))
-		rows=overlayStyled(graphCurves,end,ranges[v.span],plotWidth,plotHeight,v.remaining,!v.legacy)
 	}
-	for i,row:=range rows {
-		label := fmt.Sprintf("%3d", int(math.Round(100-float64(i)*100/float64(plotHeight-1))))
-		graph = append(graph, dim+label+" │"+reset+row)
-	}
-	graph = append(graph, dim+"    └"+strings.Repeat("─", plotWidth)+reset)
-	startLabel := end.Add(-ranges[v.span]).Format("01-02 15:04")
-	endLabel := "now"
-	if !v.end.IsZero() {
-		endLabel = end.Format("01-02 15:04")
-	}
-	graph = append(graph, dim+"     "+pad(startLabel, plotWidth-len(endLabel))+endLabel+reset)
+	graph=append(graph,originalGraphBody(graphCurves,end,ranges[v.span],rangeNames[v.span],plotWidth,plotHeight,v.remaining,!v.legacy,v.end.IsZero())...)
 	rhs := frameBox("󰄨 QUOTA HISTORY", graph, gw)
 	style:="dashboard"
 	if v.classic {rhs=graph;style="classic"}
@@ -268,7 +253,12 @@ func webFrame(s Snapshot, v viewOptions, demo bool) frameResponse {
 	}
 	if s.Remote {state="API / "+state}
 	header:=bold+"  quota_ "+reset+dim+" / "+state+reset
-	if v.classic {header=bold+" quota_ "+reset+dim+" AI USAGE / "+state+" / "+mode+reset}
+	if v.classic {
+		busy:="next "+countdown(s.Next)
+		if s.Busy {busy="collecting..."}
+		header=bold+" quota_ "+reset+graphDim+"AI USAGE / "+state+" / "+mode+" / "+now.Format("15:04:05")+" / "+busy+reset
+		if cellLen(header)>v.cols {header=bold+" quota_ "+reset+graphDim+"AI USAGE / "+state+" / "+mode+reset}
+	}
 	if cellLen(header)>v.cols {header=bold+" quota_ "+reset+dim+" / "+state+reset}
 	lines = append([]string{header, dim + strings.Repeat("─", v.cols) + reset}, lines...)
 	convert := func(a []string) [][]textRun {

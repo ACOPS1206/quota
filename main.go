@@ -18,10 +18,12 @@ import (
 
 var ids = []string{"claude", "codex", "antigravity"}
 var names = []string{"Claude Code", "Codex", "Antigravity"}
-var colors = []string{"\x1b[38;2;250;179;135m", "\x1b[38;2;166;227;161m", "\x1b[38;2;137;180;250m"}
+// Original quota-go-v2 ANSI palette, shared by graph and provider bars.
+var colors = []string{"\x1b[38;5;216m", "\x1b[38;5;121m", "\x1b[38;5;111m"}
 
 const reset = "\x1b[0m"
 const dim = "\x1b[38;2;147;153;178m"
+const graphDim = "\x1b[38;5;244m"
 const bold = "\x1b[1m"
 
 type Window struct {
@@ -470,6 +472,7 @@ func renderCaptured(s Snapshot, width, height, selected, win, ri int, left, demo
 			endLabel = graphEnd.Local().Format("01-02 15:04")
 		}
 		startLabel := graphEnd.Add(-ranges[ri]).Local().Format("01-02 15:04")
+		if end.IsZero() { startLabel = "-" + rangeNames[ri] }
 		add(dim + "     " + pad(startLabel, gw-len(endLabel)) + endLabel + reset)
 		if capture != nil {
 			*capture = GraphCapture{
@@ -517,7 +520,8 @@ func renderShared(s Snapshot,width,height,periods,group,ri int,left,demo,classic
 	for len(lines)<height-2 {lines=append(lines,"")}
 	mode:="Dashboard";if classic{mode="Classic"}
 	if f.Style=="classic"&&!classic{mode="Dashboard (compact)"}
-	footer:=fmt.Sprintf(" [1:%t] 5h [2:%t] 7d [3] AGY [d] %s [t] range [v] mode [e] export [r] refresh [q] quit",periods&1!=0,periods&2!=0,mode)
+	mark:=func(bit int) string {if periods&bit!=0{return "*"};return ""}
+	footer:=fmt.Sprintf(" [1] 5h%s [2] 7d%s [3] AGY [d] %s [t] range [v] mode [h/l] pan [0] live [e] export [r] refresh [q] quit",mark(1),mark(2),mode)
 	status:=" next "+countdown(s.Next)
 	if s.Busy {status=" collecting..."}
 	if notice!=""{status=notice}

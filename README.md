@@ -122,7 +122,7 @@ local CLI collection. Normal local mode is unchanged.
 
 ## Mobile
 
-No Android APK or iOS IPA is included. To view your live data, SSH into a
+A native iPhone client is available in [ios/](ios/README.md), with portrait and landscape support, Classic/Dashboard, period toggles, and local or authenticated HTTPS API connections. The iOS client workflow produces an unsigned IPA artifact. No Android APK is included. To view your live data on other devices, SSH into a
 computer running the signed-in CLIs and run quota_ remotely (e.g. via an
 existing VPN). A future mobile companion could read normalized quota data
 from a private authenticated endpoint, without transferring provider credentials.
@@ -226,7 +226,7 @@ Without --no-auth, the existing authentication policy remains unchanged.
 - GET /v1/health: service status.
 
 All endpoints share the selected access policy. Read only. Remote ingestion, SSE,
-native iOS and Android builds are not implemented yet. The server collects
+native Android builds are not implemented yet. The iPhone client reads the existing frame API. The server collects
 from locally signed-in CLIs. Do not use multiple writers for the same history
 file. Demo does not save data. Web mode is not a remote command shell.
 

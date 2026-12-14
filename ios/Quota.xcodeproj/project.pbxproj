@@ -1,0 +1,48 @@
+// !$*UTF8*$!
+{
+ archiveVersion = 1;
+ classes = {};
+ objectVersion = 56;
+ objects = {
+  A00000000000000000000001 = {isa = PBXBuildFile; fileRef = A00000000000000000000003; };
+  A00000000000000000000002 = {isa = PBXBuildFile; fileRef = A00000000000000000000004; };
+  A00000000000000000000003 = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = QuotaApp.swift; sourceTree = "<group>"; };
+  A00000000000000000000004 = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = QuotaAPI.swift; sourceTree = "<group>"; };
+  A00000000000000000000005 = {isa = PBXFileReference; lastKnownFileType = text.plist.xml; path = Info.plist; sourceTree = "<group>"; };
+  A00000000000000000000006 = {isa = PBXFileReference; explicitFileType = wrapper.application; includeInIndex = 0; path = Quota.app; sourceTree = BUILT_PRODUCTS_DIR; };
+  A00000000000000000000007 = {isa = PBXGroup; children = (A00000000000000000000008, A00000000000000000000009,); sourceTree = "<group>"; };
+  A00000000000000000000008 = {isa = PBXGroup; children = (A00000000000000000000003, A00000000000000000000004, A00000000000000000000005,); path = Quota; sourceTree = "<group>"; };
+  A00000000000000000000009 = {isa = PBXGroup; children = (A00000000000000000000006,); name = Products; sourceTree = "<group>"; };
+  A00000000000000000000010 = {isa = PBXSourcesBuildPhase; buildActionMask = 2147483647; files = (A00000000000000000000001, A00000000000000000000002,); runOnlyForDeploymentPostprocessing = 0; };
+  A00000000000000000000011 = {isa = PBXFrameworksBuildPhase; buildActionMask = 2147483647; files = (); runOnlyForDeploymentPostprocessing = 0; };
+  A00000000000000000000012 = {isa = PBXResourcesBuildPhase; buildActionMask = 2147483647; files = (); runOnlyForDeploymentPostprocessing = 0; };
+  A00000000000000000000013 = {
+   isa = PBXNativeTarget; buildConfigurationList = A00000000000000000000016;
+   buildPhases = (A00000000000000000000010, A00000000000000000000011, A00000000000000000000012,);
+   buildRules = (); dependencies = (); name = Quota; productName = Quota;
+   productReference = A00000000000000000000006; productType = "com.apple.product-type.application";
+  };
+  A00000000000000000000014 = {
+   isa = PBXProject; attributes = {LastUpgradeCheck = 1600; TargetAttributes = {A00000000000000000000013 = {CreatedOnToolsVersion = 16.0; }; }; };
+   buildConfigurationList = A00000000000000000000015; compatibilityVersion = "Xcode 14.0";
+   developmentRegion = en; hasScannedForEncodings = 0; knownRegions = (en, Base,);
+   mainGroup = A00000000000000000000007; productRefGroup = A00000000000000000000009;
+   projectDirPath = ""; projectRoot = ""; targets = (A00000000000000000000013,);
+  };
+  A00000000000000000000015 = {isa = XCConfigurationList; buildConfigurations = (A00000000000000000000017, A00000000000000000000018,); defaultConfigurationIsVisible = 0; defaultConfigurationName = Release; };
+  A00000000000000000000016 = {isa = XCConfigurationList; buildConfigurations = (A00000000000000000000019, A00000000000000000000020,); defaultConfigurationIsVisible = 0; defaultConfigurationName = Release; };
+  A00000000000000000000017 = {isa = XCBuildConfiguration; name = Debug; buildSettings = { SDKROOT = iphoneos; IPHONEOS_DEPLOYMENT_TARGET = 17.0; SWIFT_VERSION = 5.0; SWIFT_OPTIMIZATION_LEVEL = "-Onone"; }; };
+  A00000000000000000000018 = {isa = XCBuildConfiguration; name = Release; buildSettings = { SDKROOT = iphoneos; IPHONEOS_DEPLOYMENT_TARGET = 17.0; SWIFT_VERSION = 5.0; SWIFT_OPTIMIZATION_LEVEL = "-O"; }; };
+  A00000000000000000000019 = {isa = XCBuildConfiguration; name = Debug; buildSettings = {
+   CODE_SIGN_STYLE = Automatic; GENERATE_INFOPLIST_FILE = NO; INFOPLIST_FILE = Quota/Info.plist;
+   PRODUCT_BUNDLE_IDENTIFIER = dev.acops.quota; PRODUCT_NAME = Quota; TARGETED_DEVICE_FAMILY = 1;
+   SUPPORTED_PLATFORMS = "iphoneos iphonesimulator"; SWIFT_EMIT_LOC_STRINGS = NO;
+  }; };
+  A00000000000000000000020 = {isa = XCBuildConfiguration; name = Release; buildSettings = {
+   CODE_SIGN_STYLE = Automatic; GENERATE_INFOPLIST_FILE = NO; INFOPLIST_FILE = Quota/Info.plist;
+   PRODUCT_BUNDLE_IDENTIFIER = dev.acops.quota; PRODUCT_NAME = Quota; TARGETED_DEVICE_FAMILY = 1;
+   SUPPORTED_PLATFORMS = "iphoneos iphonesimulator"; SWIFT_EMIT_LOC_STRINGS = NO;
+  }; };
+ };
+ rootObject = A00000000000000000000014;
+}

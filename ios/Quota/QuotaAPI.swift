@@ -43,6 +43,22 @@ struct QuotaFrame: Decodable {
         case nextRefresh = "next_refresh"
     }
 
+    // Go encodes an empty slice of text runs as null, not [].
+    init(from decoder: Decoder) throws {
+        let c = try decoder.container(keyedBy: CodingKeys.self)
+        lines = try c.decode([[CellRun]?].self, forKey: .lines).map { $0 ?? [] }
+        graph = try c.decode([[CellRun]?].self, forKey: .graph).map { $0 ?? [] }
+        layout = try c.decode(String.self, forKey: .layout)
+        style = try c.decodeIfPresent(String.self, forKey: .style)
+        group = try c.decode(Int.self, forKey: .group)
+        groups = try c.decode(Int.self, forKey: .groups)
+        end = try c.decode(Int64.self, forKey: .end)
+        live = try c.decode(Bool.self, forKey: .live)
+        demo = try c.decode(Bool.self, forKey: .demo)
+        collecting = try c.decode(Bool.self, forKey: .collecting)
+        nextRefresh = try c.decode(Int64.self, forKey: .nextRefresh)
+    }
+
     var graphText: String {
         graph.map { $0.map(\.visibleText).joined() }.joined(separator: "\n")
     }
@@ -71,6 +87,9 @@ struct Connection: Hashable {
 
     init(address: String, token: String) throws {
         let address = address.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard token.unicodeScalars.allSatisfy({ (33...126).contains($0.value) }) else {
+            throw ClientError.invalidAddress
+        }
         guard let u = URLComponents(string: address),
               let scheme = u.scheme?.lowercased(), ["http", "https"].contains(scheme),
               let host = u.host, !host.isEmpty, u.user == nil, u.password == nil,
@@ -170,8 +189,10 @@ enum QuotaAPI {
     }()
 
     static func frame(connection: Connection, query: FrameQuery) async throws -> QuotaFrame {
-        var u = URLComponents(url: connection.url.appendingPathComponent("v1/frame"),
-                              resolvingAgainstBaseURL: false)!
+        guard var u = URLComponents(url: connection.url.appendingPathComponent("v1/frame"),
+                                    resolvingAgainstBaseURL: false) else {
+            throw ClientError.invalidAddress
+        }
         u.queryItems = [
             URLQueryItem(name: "cols", value: String(query.cols)),
             URLQueryItem(name: "rows", value: String(query.rows)),
@@ -201,8 +222,9 @@ enum QuotaAPI {
         }
         do {
             let frame = try JSONDecoder().decode(QuotaFrame.self, from: data)
-            guard !frame.lines.isEmpty, frame.lines.count <= 300,
-                  frame.lines.allSatisfy({ $0.reduce(0) { $0 + $1.text.count } <= 220 }) else {
+            guard !frame.lines.isEmpty, frame.lines.count <= 300, frame.graph.count <= 300,
+                  (0...10000).contains(frame.groups), (0...10000).contains(frame.group),
+                  (frame.lines + frame.graph).allSatisfy({ $0.reduce(0) { $0 + $1.text.count } <= 220 }) else {
                 throw ClientError.badResponse
             }
             return frame

@@ -271,6 +271,12 @@ private struct SettingsScreen: View {
     let onSave: (Connection) throws -> Void
     @State private var error: String?
 
+    init(address: String, token: String, onSave: @escaping (Connection) throws -> Void) {
+        _address = State(initialValue: address)
+        _token = State(initialValue: token)
+        self.onSave = onSave
+    }
+
     var body: some View {
         NavigationStack {
             Form {
